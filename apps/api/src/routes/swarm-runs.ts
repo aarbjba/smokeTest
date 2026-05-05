@@ -4,11 +4,34 @@ import { basename } from 'node:path';
 import { db as mainDb } from '../db.js';
 import { openRunDb, runDbPath } from '../services/swarm-db.js';
 import { runSwarm, type SwarmEvent } from '../services/swarm-runtime.js';
+import {
+  runSwarmLangGraph,
+  hasSubSwarmAnywhere,
+} from '../services/swarm-runtime-langgraph/index.js';
 import { getTopologyHandler } from '../services/swarm-topology/index.js';
-import { SwarmConfigSchema } from '../swarm-schemas.js';
+import { SwarmConfigSchema, type SwarmConfig } from '../swarm-schemas.js';
 import { z, ZodError } from 'zod';
 
 export const swarmRunsRouter = Router();
+
+/**
+ * Pick the runtime for this config.
+ *
+ * Explicit `runtime` wins. Otherwise a config that nests sub-swarms can only
+ * execute on LangGraph, so the dispatcher promotes it automatically; flat
+ * configs default to the battle-tested native runner.
+ *
+ * Returning the function (not just a tag) keeps the call sites symmetric and
+ * lets future runtimes plug in by name without touching every dispatch
+ * branch.
+ */
+type RunSwarmFn = typeof runSwarm;
+function dispatchRuntime(config: SwarmConfig): RunSwarmFn {
+  const useLangGraph =
+    config.runtime === 'langgraph' ||
+    (config.runtime !== 'native' && hasSubSwarmAnywhere(config));
+  return useLangGraph ? runSwarmLangGraph : runSwarm;
+}
 
 // ─── SSE helpers ─────────────────────────────────────────────────────────────
 
@@ -45,7 +68,7 @@ swarmRunsRouter.post('/run', (req, res) => {
     abort.abort();
   });
 
-  runSwarm(config, (event: SwarmEvent) => write(event.type, event.data), abort.signal)
+  dispatchRuntime(config)(config, (event: SwarmEvent) => write(event.type, event.data), abort.signal)
     .then(({ runId, status }) => {
       write('swarm:end', { runId, status });
       clearInterval(heartbeat);
@@ -112,7 +135,7 @@ swarmRunsRouter.post('/run-async', (req, res) => {
 
   let resolved = false;
   const promise = new Promise<string>((resolve, reject) => {
-    runSwarm(config, (event: SwarmEvent) => {
+    dispatchRuntime(config)(config, (event: SwarmEvent) => {
       if (resolved) return;
       if (event.type === 'swarm:start' && typeof event.data.runId === 'string') {
         resolved = true;
@@ -166,7 +189,7 @@ swarmRunsRouter.get('/run/:configId', (req, res) => {
 
   req.on('close', () => { clearInterval(heartbeat); abort.abort(); });
 
-  runSwarm(config, (event: SwarmEvent) => write(event.type, event.data), abort.signal)
+  dispatchRuntime(config)(config, (event: SwarmEvent) => write(event.type, event.data), abort.signal)
     .then(({ runId, status }) => {
       write('swarm:end', { runId, status });
       clearInterval(heartbeat);
