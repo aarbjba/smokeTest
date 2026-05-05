@@ -144,8 +144,9 @@ export function buildAgentRearrange(
   );
 
   // ── State schema ──
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const State = Annotation.Root({
-    ...BASE_STATE,
+    ...(BASE_STATE as any).spec,
     rearrangeOutputs: Annotation<Record<string, string>>({
       reducer: (a, b) => ({ ...(a ?? {}), ...(b ?? {}) }),
       default: () => ({}),
@@ -186,7 +187,7 @@ export function buildAgentRearrange(
         if (ctx.abort.signal.aborted) return {};
 
         const conversation = readKey(ctx, 'rearrange:conversation');
-        const startStep    = (s.globalStep ?? 0) + 1;
+        const startStep    = ((s as { globalStep?: number }).globalStep ?? 0) + 1;
 
         emitTopologyEvent(ctx, 'topology:phase_change', {
           topology:   'agent-rearrange',
