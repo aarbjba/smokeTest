@@ -31,7 +31,8 @@
  *   - All remaining coordinators are voting experts.
  *   - Source file: D:/programme/swarms-concept/_reference/swarms/structs/majority_voting.py
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   runCoordinatorsInParallel,
@@ -98,11 +99,11 @@ Werkbank protocol (you are coordinator {{id}}, the majority-voting consensus age
 // ─── Role resolution ────────────────────────────────────────────────────────
 
 interface MajorityRoles {
-  experts:   CoordinatorConfig[];
-  consensus: CoordinatorConfig;
+  experts:   AgentCoordinatorConfig[];
+  consensus: AgentCoordinatorConfig;
 }
 
-function resolveMajorityRoles(coordinators: CoordinatorConfig[]): MajorityRoles | null {
+function resolveMajorityRoles(coordinators: AgentCoordinatorConfig[]): MajorityRoles | null {
   const consensusAgents = coordinators.filter(c => c.role.toLowerCase().includes('consensus'));
   if (consensusAgents.length !== 1) return null;
   const consensus = consensusAgents[0]!;
@@ -138,7 +139,7 @@ function writeKey(ctx: RunContext, key: string, value: string): void {
   })();
 }
 
-function withPresetConsensus(coord: CoordinatorConfig): CoordinatorConfig {
+function withPresetConsensus(coord: AgentCoordinatorConfig): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: CONSENSUS_AGENT_PROMPT };
 }
 
@@ -152,7 +153,7 @@ export const majorityVotingHandler: TopologyHandler = {
     if (config.coordinators.length < 3) {
       errors.push(`majority-voting requires at least 3 coordinators (2+ experts and 1 consensus), got ${config.coordinators.length}`);
     }
-    const roles = resolveMajorityRoles(config.coordinators);
+    const roles = resolveMajorityRoles(agentLeaves(config.coordinators));
     if (!roles) {
       errors.push('majority-voting needs exactly one coordinator whose role contains "consensus"; the rest (≥2) are voting experts');
     }
@@ -160,7 +161,7 @@ export const majorityVotingHandler: TopologyHandler = {
   },
 
   async run(ctx: RunContext): Promise<void> {
-    const roles = resolveMajorityRoles(ctx.config.coordinators);
+    const roles = resolveMajorityRoles(agentLeaves(ctx.config.coordinators));
     if (!roles) return;
 
     const loops        = ctx.config.topologyOptions?.majorityLoops           ?? 1;

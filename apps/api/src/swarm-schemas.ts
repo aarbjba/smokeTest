@@ -30,7 +30,16 @@ export const ToolPermissionsSchema = z.object({
 }).default({});
 export type ToolPermissions = z.infer<typeof ToolPermissionsSchema>;
 
-export const CoordinatorConfigSchema = z.object({
+/**
+ * Agent coordinator: a leaf in the coordinator tree. Spawns a single Claude
+ * process and runs against the goal directly. This is the original (and, for
+ * now, only directly executable) coordinator shape.
+ *
+ * The `kind` discriminator defaults to 'agent' so flat configs persisted before
+ * the discriminated-union migration continue to parse unchanged.
+ */
+export const AgentCoordinatorSchema = z.object({
+  kind:                 z.literal('agent').default('agent'),
   id:                   z.string().regex(/^[a-z][a-z0-9-]{2,30}$/),
   role:                 z.string().default(''),
   model:                ModelTier.default('sonnet'),
@@ -39,7 +48,68 @@ export const CoordinatorConfigSchema = z.object({
   toolPermissions:      ToolPermissionsSchema,
   subagents:            z.array(SubagentConfigSchema).default([]),
 });
+export type AgentCoordinatorConfig = z.infer<typeof AgentCoordinatorSchema>;
+
+/**
+ * Sub-swarm coordinator: references a nested SwarmConfig that will be expanded
+ * and executed as its own swarm whose final output feeds back into the parent
+ * topology. The recursive `config` reference uses z.lazy() because Zod cannot
+ * forward-reference the SwarmConfigSchema declared below.
+ *
+ * `failureMode` decides how the parent reacts when the nested swarm fails:
+ *  - 'continue' (default): record the failure, surface a placeholder result
+ *  - 'abort':              propagate the failure to the parent swarm
+ *
+ * Validation of nesting depth, cycles and total fan-out lives in a separate
+ * validator (T1.2) so this schema stays a structural contract.
+ */
+export const SubSwarmCoordinatorSchema = z.object({
+  kind:        z.literal('subSwarm'),
+  id:          z.string().min(1),
+  failureMode: z.enum(['continue', 'abort']).optional(),
+  config:      z.lazy(() => SwarmConfigSchema),
+});
+export type SubSwarmCoordinatorConfig = z.infer<typeof SubSwarmCoordinatorSchema>;
+
+/**
+ * A coordinator slot is either an executable agent or a nested swarm reference.
+ * Topology handlers operating on already-expanded leaves should narrow to
+ * AgentCoordinatorConfig (use isAgentCoord) before touching agent-only fields.
+ *
+ * The preprocess step injects `kind: 'agent'` on raw inputs that omit the
+ * discriminator. This preserves backward compatibility with persisted/flat
+ * coordinator configs written before the discriminated-union split.
+ * (Zod's discriminatedUnion does not honour `.default()` on the discriminator
+ *  itself, so the default is applied here, before discrimination.)
+ */
+export const CoordinatorConfigSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && !('kind' in raw)) {
+      return { ...raw as Record<string, unknown>, kind: 'agent' };
+    }
+    return raw;
+  },
+  z.discriminatedUnion('kind', [
+    AgentCoordinatorSchema,
+    SubSwarmCoordinatorSchema,
+  ]),
+);
 export type CoordinatorConfig = z.infer<typeof CoordinatorConfigSchema>;
+
+/** Type guard narrowing a coordinator slot to its agent-leaf variant. */
+export function isAgentCoord(c: CoordinatorConfig): c is AgentCoordinatorConfig {
+  return c.kind === 'agent';
+}
+
+/**
+ * Filter a config's coordinator list to its agent leaves. Topology handlers
+ * call this instead of touching `config.coordinators` directly so any
+ * sub-swarm slots are dropped at one point. Once sub-swarm expansion lands,
+ * this helper becomes the single seam to swap with the expansion result.
+ */
+export function agentLeaves(coords: readonly CoordinatorConfig[]): AgentCoordinatorConfig[] {
+  return coords.filter(isAgentCoord);
+}
 
 export const SwarmTopology = z.enum([
   'concurrent',
@@ -159,12 +229,31 @@ export const TopologyOptionsSchema = z.object({
 }).partial().default({});
 export type TopologyOptions = z.infer<typeof TopologyOptionsSchema>;
 
-export const SwarmConfigSchema = z.object({
+/**
+ * SwarmConfig is recursive through SubSwarmCoordinatorSchema (a coordinator
+ * may itself wrap a nested SwarmConfig). The explicit interface + ZodType
+ * annotation breaks the circular type inference Zod cannot resolve on its own.
+ *
+ * `runtime` selects the execution backend ('native' = today's Claude-CLI
+ * runner, 'langgraph' = forthcoming LangGraph adapter). Optional so existing
+ * persisted configs continue to validate; the runner picks a default.
+ */
+export interface SwarmConfig {
+  goal:             string;
+  coordinators:     CoordinatorConfig[];
+  topology:         SwarmTopology;
+  topologyOptions:  TopologyOptions;
+  globalTokenLimit: number;
+  timeoutMs:        number;
+  runtime?:         'native' | 'langgraph';
+}
+
+export const SwarmConfigSchema: z.ZodType<SwarmConfig, z.ZodTypeDef, unknown> = z.object({
   goal:               z.string().min(5),
   coordinators:       z.array(CoordinatorConfigSchema).min(1).max(10),
   topology:           SwarmTopology.default('concurrent'),
   topologyOptions:    TopologyOptionsSchema,
   globalTokenLimit:   z.number().int().positive().default(5_000_000),
   timeoutMs:          z.number().int().positive().default(8 * 60_000),
+  runtime:            z.enum(['native', 'langgraph']).optional(),
 });
-export type SwarmConfig = z.infer<typeof SwarmConfigSchema>;

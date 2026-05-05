@@ -33,7 +33,8 @@
  * all others are workers (>= 1). Matched case-insensitively, like debate's
  * pro/con/judge resolution.
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   runCoordinatorsInParallel,
@@ -166,11 +167,11 @@ Step 3 — Call terminate(). Do not exceed {{max_turns_hint}} turns.`;
 // ─── Role resolution ────────────────────────────────────────────────────────
 
 interface HierarchicalRoles {
-  director: CoordinatorConfig;
-  workers:  CoordinatorConfig[];
+  director: AgentCoordinatorConfig;
+  workers:  AgentCoordinatorConfig[];
 }
 
-function resolveHierarchicalRoles(coordinators: CoordinatorConfig[]): HierarchicalRoles | null {
+function resolveHierarchicalRoles(coordinators: AgentCoordinatorConfig[]): HierarchicalRoles | null {
   const directors = coordinators.filter(c => c.role.toLowerCase().includes('director'));
   if (directors.length !== 1) return null;
   const director = directors[0]!;
@@ -200,7 +201,7 @@ function writeKey(ctx: RunContext, key: string, value: string): void {
   })();
 }
 
-function withPresetPrompt(coord: CoordinatorConfig, prompt: string): CoordinatorConfig {
+function withPresetPrompt(coord: AgentCoordinatorConfig, prompt: string): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: prompt };
 }
 
@@ -275,7 +276,7 @@ export const hierarchicalHandler: TopologyHandler = {
     if (config.coordinators.length < 2) {
       errors.push(`hierarchical requires at least 2 coordinators (1 director + >=1 worker), got ${config.coordinators.length}`);
     }
-    const roles = resolveHierarchicalRoles(config.coordinators);
+    const roles = resolveHierarchicalRoles(agentLeaves(config.coordinators));
     if (!roles) {
       errors.push('hierarchical needs exactly one coordinator whose role contains "director"; the rest are workers (>= 1)');
     }
@@ -283,7 +284,7 @@ export const hierarchicalHandler: TopologyHandler = {
   },
 
   async run(ctx: RunContext): Promise<void> {
-    const roles = resolveHierarchicalRoles(ctx.config.coordinators);
+    const roles = resolveHierarchicalRoles(agentLeaves(ctx.config.coordinators));
     if (!roles) return;
 
     const maxLoops      = ctx.config.topologyOptions?.maxDirectorLoops      ?? 3;

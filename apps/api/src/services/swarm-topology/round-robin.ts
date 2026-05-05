@@ -35,7 +35,8 @@
  *
  * Source: D:/programme/swarms-concept/_reference/swarms/structs/round_robin.py
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   emitTopologyEvent,
@@ -94,7 +95,7 @@ function writeKey(ctx: RunContext, key: string, value: string): void {
   })();
 }
 
-function withPresetPrompt(coord: CoordinatorConfig): CoordinatorConfig {
+function withPresetPrompt(coord: AgentCoordinatorConfig): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: ROUND_ROBIN_AGENT_PROMPT };
 }
 
@@ -135,7 +136,7 @@ export const roundRobinHandler: TopologyHandler = {
     for (let loop = 1; loop <= loops; loop++) {
       if (ctx.abort.signal.aborted) break;
 
-      const order        = shuffle(ctx.config.coordinators);
+      const order        = shuffle(agentLeaves(ctx.config.coordinators));
       const orderListing = order.map((c, i) => `${i + 1}. ${c.id} (${c.role || 'agent'})`).join('\n');
 
       emitTopologyEvent(ctx, 'topology:phase_change', {

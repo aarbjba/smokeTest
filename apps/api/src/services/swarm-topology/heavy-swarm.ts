@@ -46,7 +46,8 @@
  *
  * Source: D:/programme/swarms-concept/_reference/swarms/structs/heavy_swarm.py
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   runCoordinatorsInParallel,
@@ -233,19 +234,19 @@ const SPECIALIST_PROMPTS: Record<string, string> = {
 // ─── Role resolution ────────────────────────────────────────────────────────
 
 interface HeavyRoles {
-  captain:     CoordinatorConfig;
-  specialists: CoordinatorConfig[];
-  synthesis:   CoordinatorConfig;
+  captain:     AgentCoordinatorConfig;
+  specialists: AgentCoordinatorConfig[];
+  synthesis:   AgentCoordinatorConfig;
 }
 
-function findOnlyRole(coordinators: CoordinatorConfig[], needles: string[]): CoordinatorConfig[] {
+function findOnlyRole(coordinators: AgentCoordinatorConfig[], needles: string[]): AgentCoordinatorConfig[] {
   return coordinators.filter(c => {
     const role = c.role.toLowerCase();
     return needles.some(n => role.includes(n));
   });
 }
 
-function resolveHeavyRoles(coordinators: CoordinatorConfig[]): HeavyRoles | null {
+function resolveHeavyRoles(coordinators: AgentCoordinatorConfig[]): HeavyRoles | null {
   const captains = findOnlyRole(coordinators, ['captain', 'question']);
   if (captains.length !== 1) return null;
   const captain = captains[0]!;
@@ -293,7 +294,7 @@ function writeKey(ctx: RunContext, key: string, value: string): void {
   })();
 }
 
-function withPreset(coord: CoordinatorConfig, prompt: string): CoordinatorConfig {
+function withPreset(coord: AgentCoordinatorConfig, prompt: string): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: prompt };
 }
 
@@ -337,7 +338,7 @@ export const heavySwarmHandler: TopologyHandler = {
     if (config.coordinators.length < 3) {
       errors.push(`heavy-swarm requires at least 3 coordinators (captain + >=1 specialist + synthesis), got ${config.coordinators.length}`);
     }
-    const roles = resolveHeavyRoles(config.coordinators);
+    const roles = resolveHeavyRoles(agentLeaves(config.coordinators));
     if (!roles) {
       errors.push('heavy-swarm needs exactly one coordinator with role containing "captain" or "question", exactly one with role containing "synthesis", and >=1 specialist (anything else)');
     }
@@ -345,7 +346,7 @@ export const heavySwarmHandler: TopologyHandler = {
   },
 
   async run(ctx: RunContext): Promise<void> {
-    const roles = resolveHeavyRoles(ctx.config.coordinators);
+    const roles = resolveHeavyRoles(agentLeaves(ctx.config.coordinators));
     if (!roles) return;
 
     const totalLoops = ctx.config.topologyOptions?.heavyLoops        ?? 1;

@@ -37,7 +37,8 @@
  *
  * Source: D:/programme/swarms-concept/_reference/swarms/structs/council_as_judge.py
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   runCoordinatorsInParallel,
@@ -182,11 +183,11 @@ Original task / artefact:
 // ─── Role / dimension resolution ────────────────────────────────────────────
 
 interface CouncilRoles {
-  judges:     CoordinatorConfig[];
-  aggregator: CoordinatorConfig;
+  judges:     AgentCoordinatorConfig[];
+  aggregator: AgentCoordinatorConfig;
 }
 
-function resolveCouncilRoles(coordinators: CoordinatorConfig[]): CouncilRoles | null {
+function resolveCouncilRoles(coordinators: AgentCoordinatorConfig[]): CouncilRoles | null {
   const aggregators = coordinators.filter(c => c.role.toLowerCase().includes('aggregator'));
   if (aggregators.length !== 1) return null;
   const aggregator = aggregators[0]!;
@@ -228,11 +229,11 @@ function readKey(ctx: RunContext, key: string): string {
   return row?.value ?? '';
 }
 
-function withPresetJudge(coord: CoordinatorConfig): CoordinatorConfig {
+function withPresetJudge(coord: AgentCoordinatorConfig): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: JUDGE_SYSTEM_PROMPT };
 }
 
-function withPresetAggregator(coord: CoordinatorConfig): CoordinatorConfig {
+function withPresetAggregator(coord: AgentCoordinatorConfig): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: AGGREGATOR_SYSTEM_PROMPT };
 }
 
@@ -250,7 +251,7 @@ export const councilAsJudgeHandler: TopologyHandler = {
     if (config.coordinators.length < 2) {
       errors.push(`council-as-judge requires at least 2 coordinators (>=1 judge + 1 aggregator), got ${config.coordinators.length}`);
     }
-    const roles = resolveCouncilRoles(config.coordinators);
+    const roles = resolveCouncilRoles(agentLeaves(config.coordinators));
     if (!roles) {
       errors.push('council-as-judge needs exactly one coordinator whose role contains "aggregator"; the rest (>=1) are dimension judges');
     }
@@ -258,7 +259,7 @@ export const councilAsJudgeHandler: TopologyHandler = {
   },
 
   async run(ctx: RunContext): Promise<void> {
-    const roles = resolveCouncilRoles(ctx.config.coordinators);
+    const roles = resolveCouncilRoles(agentLeaves(ctx.config.coordinators));
     if (!roles) return;
 
     const usePreset = ctx.config.topologyOptions?.councilPresetAgents ?? false;

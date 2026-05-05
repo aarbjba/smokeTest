@@ -30,7 +30,8 @@
  *
  * Source: D:/programme/swarms-concept/_reference/swarms/structs/groupchat.py
  */
-import type { SwarmConfig, CoordinatorConfig, GroupchatSpeakerStrategy } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig, GroupchatSpeakerStrategy } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   emitTopologyEvent,
@@ -100,7 +101,7 @@ function writeKey(ctx: RunContext, key: string, value: string): void {
   })();
 }
 
-function withPresetPrompt(coord: CoordinatorConfig): CoordinatorConfig {
+function withPresetPrompt(coord: AgentCoordinatorConfig): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: GROUPCHAT_AGENT_PROMPT };
 }
 
@@ -128,7 +129,7 @@ function extractMentions(text: string, knownIds: ReadonlySet<string>): string[] 
 
 interface SpawnArgs {
   ctx:        RunContext;
-  coord:      CoordinatorConfig;
+  coord:      AgentCoordinatorConfig;
   loop:       number;
   totalLoops: number;
   strategy:   GroupchatSpeakerStrategy;
@@ -170,7 +171,7 @@ interface LoopArgs {
   ctx:        RunContext;
   loop:       number;
   totalLoops: number;
-  agents:     CoordinatorConfig[];   // already preset-applied if requested
+  agents:     AgentCoordinatorConfig[];   // already preset-applied if requested
   strategy:   GroupchatSpeakerStrategy;
   roster:     string;
   knownIds:   ReadonlySet<string>;
@@ -206,13 +207,13 @@ async function runRandomDynamicLoop(args: LoopArgs): Promise<void> {
   const byId = new Map(agents.map(a => [a.id, a] as const));
 
   // First speaker: random pick.
-  let next: CoordinatorConfig | undefined = agents[Math.floor(Math.random() * agents.length)];
+  let next: AgentCoordinatorConfig | undefined = agents[Math.floor(Math.random() * agents.length)];
 
   for (let iter = 0; iter < cap && spoken.size < agents.length; iter++) {
     if (ctx.abort.signal.aborted) break;
     if (!next) break;
 
-    let coord: CoordinatorConfig = next;
+    let coord: AgentCoordinatorConfig = next;
     if (spoken.has(coord.id)) {
       // The mentioned agent already spoke — fall back to any agent that hasn't.
       const remaining = agents.find(a => !spoken.has(a.id));
@@ -240,7 +241,7 @@ export const groupchatHandler: TopologyHandler = {
     if (config.coordinators.length < 2) {
       errors.push(`groupchat requires at least 2 coordinators (got ${config.coordinators.length})`);
     }
-    // The IDs are the @mention surface — they're already validated by CoordinatorConfigSchema's
+    // The IDs are the @mention surface — they're already validated by AgentCoordinatorConfigSchema's
     // regex `^[a-z][a-z0-9-]{2,30}$`, so no extra check is required here.
     return { valid: errors.length === 0, errors };
   },
@@ -250,9 +251,10 @@ export const groupchatHandler: TopologyHandler = {
     const strategy   = ctx.config.topologyOptions?.groupchatSpeakerStrategy ?? 'round-robin';
     const usePreset  = ctx.config.topologyOptions?.groupchatPresetAgents    ?? false;
 
+    const leaves = agentLeaves(ctx.config.coordinators);
     const agents = usePreset
-      ? ctx.config.coordinators.map(withPresetPrompt)
-      : [...ctx.config.coordinators];
+      ? leaves.map(withPresetPrompt)
+      : [...leaves];
 
     const knownIds = new Set(agents.map(a => a.id));
     const roster = agents

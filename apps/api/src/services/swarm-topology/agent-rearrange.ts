@@ -29,7 +29,8 @@
  *
  * Source: D:/programme/swarms-concept/_reference/swarms/structs/agent_rearrange.py
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   runCoordinatorsInParallel,
@@ -152,7 +153,7 @@ function writeKey(ctx: RunContext, key: string, value: string): void {
   })();
 }
 
-function withPresetPrompt(coord: CoordinatorConfig): CoordinatorConfig {
+function withPresetPrompt(coord: AgentCoordinatorConfig): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: AGENT_REARRANGE_PROMPT };
 }
 
@@ -182,7 +183,7 @@ export const agentRearrangeHandler: TopologyHandler = {
     if (steps.length === 0) return;
 
     const byId = new Map(
-      ctx.config.coordinators.map(c => [c.id, usePreset ? withPresetPrompt(c) : c] as const),
+      agentLeaves(ctx.config.coordinators).map(c => [c.id, usePreset ? withPresetPrompt(c) : c] as const),
     );
 
     const flowStructure = renderFlowStructure(steps);

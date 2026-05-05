@@ -42,7 +42,8 @@
  * With plannerWorkerPresetAgents=true the user-supplied systemPromptTemplate
  * is overridden by the built-in role prompts.
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   runCoordinatorsInParallel,
@@ -168,17 +169,17 @@ const PRESET_PROMPTS = {
 // ─── Role resolution ────────────────────────────────────────────────────────
 
 interface PlannerWorkerRoles {
-  planner: CoordinatorConfig;
-  workers: CoordinatorConfig[];
-  judge:   CoordinatorConfig | null;
+  planner: AgentCoordinatorConfig;
+  workers: AgentCoordinatorConfig[];
+  judge:   AgentCoordinatorConfig | null;
 }
 
-function findOnlyRole(coordinators: CoordinatorConfig[], needle: string): CoordinatorConfig[] {
+function findOnlyRole(coordinators: AgentCoordinatorConfig[], needle: string): AgentCoordinatorConfig[] {
   const lower = needle.toLowerCase();
   return coordinators.filter(c => c.role.toLowerCase().includes(lower));
 }
 
-function resolvePlannerWorkerRoles(coordinators: CoordinatorConfig[]): PlannerWorkerRoles | null {
+function resolvePlannerWorkerRoles(coordinators: AgentCoordinatorConfig[]): PlannerWorkerRoles | null {
   const planners = findOnlyRole(coordinators, 'planner');
   if (planners.length !== 1) return null;
   const planner = planners[0]!;
@@ -195,7 +196,7 @@ function resolvePlannerWorkerRoles(coordinators: CoordinatorConfig[]): PlannerWo
   return { planner, workers, judge };
 }
 
-function withPresetPrompt(coord: CoordinatorConfig, kind: keyof typeof PRESET_PROMPTS): CoordinatorConfig {
+function withPresetPrompt(coord: AgentCoordinatorConfig, kind: keyof typeof PRESET_PROMPTS): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: PRESET_PROMPTS[kind] };
 }
 
@@ -320,15 +321,16 @@ export const plannerWorkerHandler: TopologyHandler = {
     if (config.coordinators.length < 2) {
       errors.push(`planner-worker requires at least 2 coordinators (1 planner + 1 worker), got ${config.coordinators.length}`);
     }
-    const planners = findOnlyRole(config.coordinators, 'planner');
+    const leaves = agentLeaves(config.coordinators);
+    const planners = findOnlyRole(leaves, 'planner');
     if (planners.length !== 1) {
       errors.push(`planner-worker needs exactly one coordinator whose role contains "planner" (got ${planners.length})`);
     }
-    const judges = findOnlyRole(config.coordinators, 'judge');
+    const judges = findOnlyRole(leaves, 'judge');
     if (judges.length > 1) {
       errors.push(`planner-worker allows at most one coordinator whose role contains "judge" (got ${judges.length})`);
     }
-    const roles = resolvePlannerWorkerRoles(config.coordinators);
+    const roles = resolvePlannerWorkerRoles(leaves);
     if (!roles && errors.length === 0) {
       errors.push('planner-worker needs at least one worker coordinator (role does not contain "planner" or "judge")');
     }
@@ -341,7 +343,7 @@ export const plannerWorkerHandler: TopologyHandler = {
   },
 
   async run(ctx: RunContext): Promise<void> {
-    const roles = resolvePlannerWorkerRoles(ctx.config.coordinators);
+    const roles = resolvePlannerWorkerRoles(agentLeaves(ctx.config.coordinators));
     if (!roles) return;
 
     const usePresets  = ctx.config.topologyOptions?.plannerWorkerPresetAgents ?? false;

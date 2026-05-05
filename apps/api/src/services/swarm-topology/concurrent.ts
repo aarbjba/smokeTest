@@ -6,6 +6,7 @@
  * dispatcher was introduced.
  */
 import type { SwarmConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import { spawnCoordinator, runCoordinatorsInParallel, type RunContext } from '../swarm-runtime.js';
 import type { TopologyHandler, TopologyValidation } from './index.js';
 
@@ -18,7 +19,7 @@ export const concurrentHandler: TopologyHandler = {
 
   async run(ctx: RunContext): Promise<void> {
     await runCoordinatorsInParallel(
-      ctx.config.coordinators.map(c => () => spawnCoordinator(c, ctx)),
+      agentLeaves(ctx.config.coordinators).map(c => () => spawnCoordinator(c, ctx)),
     );
   },
 };

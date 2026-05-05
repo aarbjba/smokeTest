@@ -5,7 +5,7 @@ import { db as mainDb } from '../db.js';
 import { createRunDb, generateRunId, runDbPath } from './swarm-db.js';
 import { buildSwarmMcpConfigFile, cleanupMcpConfigFile } from './swarm-mcp-config.js';
 import { treeKill } from './claude-sessions.js';
-import type { SwarmConfig, CoordinatorConfig, ModelTier } from '../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig, ModelTier } from '../swarm-schemas.js';
 import { MODEL_IDS } from '../swarm-schemas.js';
 import { getTopologyHandler } from './swarm-topology/index.js';
 
@@ -97,7 +97,7 @@ function emitAndStore(ctx: RunContext, agentId: string, type: SwarmEventType, da
 }
 
 function renderCoordinatorPrompt(
-  coordConfig: CoordinatorConfig,
+  coordConfig: AgentCoordinatorConfig,
   ctx: RunContext,
   extraVars: Record<string, string> = {},
 ): string {
@@ -275,7 +275,7 @@ function handleCoordinatorLine(agentId: string, raw: string, ctx: RunContext): v
  * round-specific or phase-specific context.
  */
 export async function spawnCoordinator(
-  coordConfig: CoordinatorConfig,
+  coordConfig: AgentCoordinatorConfig,
   ctx: RunContext,
   extraVars: Record<string, string> = {},
 ): Promise<void> {

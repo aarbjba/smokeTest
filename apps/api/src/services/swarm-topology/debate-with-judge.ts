@@ -21,7 +21,8 @@
  * "pro" / "con" / "judge"). With debatePresetAgents=true the user-supplied
  * systemPromptTemplate is overridden by the built-in role prompts.
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   emitTopologyEvent,
@@ -133,17 +134,17 @@ const PRESET_PROMPTS = {
 // ─── Role resolution ────────────────────────────────────────────────────────
 
 interface DebateRoles {
-  pro:   CoordinatorConfig;
-  con:   CoordinatorConfig;
-  judge: CoordinatorConfig;
+  pro:   AgentCoordinatorConfig;
+  con:   AgentCoordinatorConfig;
+  judge: AgentCoordinatorConfig;
 }
 
-function findRole(coordinators: CoordinatorConfig[], needle: string): CoordinatorConfig | null {
+function findRole(coordinators: AgentCoordinatorConfig[], needle: string): AgentCoordinatorConfig | null {
   const lower = needle.toLowerCase();
   return coordinators.find(c => c.role.toLowerCase().includes(lower)) ?? null;
 }
 
-function resolveDebateRoles(coordinators: CoordinatorConfig[]): DebateRoles | null {
+function resolveDebateRoles(coordinators: AgentCoordinatorConfig[]): DebateRoles | null {
   const pro   = findRole(coordinators, 'pro');
   const con   = findRole(coordinators, 'con');
   const judge = findRole(coordinators, 'judge');
@@ -164,7 +165,7 @@ function readBlackboardKey(ctx: RunContext, key: string): string {
  * coordinator object with the prompt swapped; the original config is not
  * mutated. The role's id, model, tools, etc. are preserved.
  */
-function withPresetPrompt(coord: CoordinatorConfig, kind: 'pro' | 'con' | 'judge'): CoordinatorConfig {
+function withPresetPrompt(coord: AgentCoordinatorConfig, kind: 'pro' | 'con' | 'judge'): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: PRESET_PROMPTS[kind] };
 }
 
@@ -178,14 +179,14 @@ export const debateWithJudgeHandler: TopologyHandler = {
     if (config.coordinators.length !== 3) {
       errors.push(`debate requires exactly 3 coordinators (got ${config.coordinators.length})`);
     }
-    if (!resolveDebateRoles(config.coordinators)) {
+    if (!resolveDebateRoles(agentLeaves(config.coordinators))) {
       errors.push('debate needs coordinators whose role contains "pro", "con", and "judge"');
     }
     return { valid: errors.length === 0, errors };
   },
 
   async run(ctx: RunContext): Promise<void> {
-    const roles = resolveDebateRoles(ctx.config.coordinators);
+    const roles = resolveDebateRoles(agentLeaves(ctx.config.coordinators));
     if (!roles) return;
 
     const rounds       = ctx.config.topologyOptions?.debateRounds       ?? 3;
@@ -219,7 +220,7 @@ export const debateWithJudgeHandler: TopologyHandler = {
 
 async function spawnSpeaker(
   ctx:          RunContext,
-  coord:        CoordinatorConfig,
+  coord:        AgentCoordinatorConfig,
   round:        number,
   totalRounds:  number,
   isFinalRound: boolean,

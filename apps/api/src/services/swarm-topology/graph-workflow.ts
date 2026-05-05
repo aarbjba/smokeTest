@@ -30,7 +30,8 @@
  *
  * Source: D:/programme/swarms-concept/_reference/swarms/structs/graph_workflow.py
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   runCoordinatorsInParallel,
@@ -172,7 +173,7 @@ function writeKey(ctx: RunContext, key: string, value: string): void {
   })();
 }
 
-function withPresetPrompt(coord: CoordinatorConfig): CoordinatorConfig {
+function withPresetPrompt(coord: AgentCoordinatorConfig): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: GRAPH_WORKFLOW_PROMPT };
 }
 
@@ -203,7 +204,7 @@ export const graphWorkflowHandler: TopologyHandler = {
     const { layers, predsById, succsById, endPoints } = result.analysis;
 
     const byId = new Map(
-      ctx.config.coordinators.map(c => [c.id, usePreset ? withPresetPrompt(c) : c] as const),
+      agentLeaves(ctx.config.coordinators).map(c => [c.id, usePreset ? withPresetPrompt(c) : c] as const),
     );
 
     let priorLoopOutputs = '';

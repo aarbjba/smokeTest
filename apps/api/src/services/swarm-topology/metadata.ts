@@ -56,6 +56,7 @@ const SAMPLE_TOOL_PERMISSIONS = {
  */
 function coord(id: string, role: string, model = HAIKU, maxTurns = 4) {
   return {
+    kind: 'agent' as const,
     id,
     role,
     model,

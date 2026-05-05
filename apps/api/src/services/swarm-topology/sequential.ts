@@ -31,7 +31,8 @@
  *   the operator to act on. `sequentialDriftThreshold` is still accepted so a
  *   future reviewer can wire up the rerun if desired without a schema change.
  */
-import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../swarm-schemas.js';
+import { agentLeaves } from '../../swarm-schemas.js';
 import {
   spawnCoordinator,
   emitTopologyEvent,
@@ -86,7 +87,7 @@ function priorOutputsJson(
   ctx:                 RunContext,
   loop:                number,
   completedThroughIdx: number,
-  coordinators:        readonly CoordinatorConfig[],
+  coordinators:        readonly AgentCoordinatorConfig[],
 ): string {
   const out: Record<string, string> = {};
   for (let i = 0; i < completedThroughIdx; i++) {
@@ -97,7 +98,7 @@ function priorOutputsJson(
   return JSON.stringify(out);
 }
 
-function withPresetDriftJudgePrompt(coord: CoordinatorConfig): CoordinatorConfig {
+function withPresetDriftJudgePrompt(coord: AgentCoordinatorConfig): AgentCoordinatorConfig {
   return { ...coord, systemPromptTemplate: DRIFT_JUDGE_SYSTEM_PROMPT };
 }
 
@@ -116,7 +117,7 @@ export const sequentialHandler: TopologyHandler = {
     // Drift judge, when enabled, needs a coordinator whose role contains "drift" or "judge".
     // It is always pulled OUT of the pipeline (it does not run as a stage).
     if (config.topologyOptions?.sequentialDriftDetection) {
-      const judge = findDriftJudge(config.coordinators);
+      const judge = findDriftJudge(agentLeaves(config.coordinators));
       if (!judge) {
         errors.push('sequentialDriftDetection=true requires one coordinator whose role contains "drift" or "judge"');
       } else if (config.coordinators.length - 1 < 2) {
@@ -130,12 +131,13 @@ export const sequentialHandler: TopologyHandler = {
   async run(ctx: RunContext): Promise<void> {
     const driftEnabled = ctx.config.topologyOptions?.sequentialDriftDetection ?? false;
     const totalLoops   = ctx.config.topologyOptions?.sequentialLoops          ?? 1;
-    const judge        = driftEnabled ? findDriftJudge(ctx.config.coordinators) : null;
+    const leaves       = agentLeaves(ctx.config.coordinators);
+    const judge        = driftEnabled ? findDriftJudge(leaves) : null;
 
     // Pipeline = all coordinators except the (optional) drift judge, in array order.
     const pipeline = judge
-      ? ctx.config.coordinators.filter(c => c.id !== judge.id)
-      : [...ctx.config.coordinators];
+      ? leaves.filter(c => c.id !== judge.id)
+      : [...leaves];
 
     const totalStages = pipeline.length;
 
@@ -218,7 +220,7 @@ export const sequentialHandler: TopologyHandler = {
 
 // ─── Drift-judge resolution (only used when sequentialDriftDetection=true) ──
 
-function findDriftJudge(coordinators: readonly CoordinatorConfig[]): CoordinatorConfig | null {
+function findDriftJudge(coordinators: readonly AgentCoordinatorConfig[]): AgentCoordinatorConfig | null {
   // Prefer an explicit "drift" role; fall back to any role containing "judge".
   const drift = coordinators.find(c => c.role.toLowerCase().includes('drift'));
   if (drift) return drift;
