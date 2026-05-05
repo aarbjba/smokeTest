@@ -107,6 +107,7 @@ Keep attribution honest: when only one judge raised a point, name them. When mul
 
 function judgeCoord(id: string, role: string, prompt: string) {
   return {
+    kind:                 'agent' as const,
     id,
     role,
     model:                'haiku' as const,

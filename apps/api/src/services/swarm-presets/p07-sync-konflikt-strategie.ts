@@ -71,6 +71,7 @@ After the final round, write a definitive recommendation to debate:final_recomme
 
 function coord(id: string, role: string, prompt: string) {
   return {
+    kind:                 'agent' as const,
     id,
     role,
     model:                'haiku' as const,

@@ -93,6 +93,7 @@ Be context-sensitive: when an expert returned an empty files array with rational
 
 function coord(id: string, role: string, prompt: string) {
   return {
+    kind:                 'agent' as const,
     id,
     role,
     model:                'haiku' as const,

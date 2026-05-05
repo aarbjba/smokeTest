@@ -73,6 +73,7 @@ Mention @fix_designer if the fix's risk outweighs its value and a smaller patch 
 
 function coord(id: string, role: string, prompt: string) {
   return {
+    kind:                 'agent' as const,
     id,
     role,
     model:                'haiku' as const,
