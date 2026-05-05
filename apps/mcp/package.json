@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "bin": {
-    "werkbank-mcp": "dist/index.js"
+    "werkbank-mcp":         "dist/index.js",
+    "werkbank-mcp-composer": "dist/composer-server.js"
   },
   "scripts": {
     "dev": "tsx src/index.ts",
