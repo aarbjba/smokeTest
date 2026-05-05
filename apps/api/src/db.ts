@@ -181,6 +181,29 @@ export function initDb() {
       updated_at    TEXT    NOT NULL DEFAULT (datetime('now')),
       usage_count   INTEGER NOT NULL DEFAULT 0
     );
+
+    -- Swarm preset library (Composer Wave 1 / T1.3).
+    -- Built-in presets are seeded from apps/api/src/services/swarm-presets/index.ts
+    -- via INSERT OR IGNORE keyed on the id PRIMARY KEY -- additive only, never
+    -- overwrites user edits. Built-ins are immutable from the UI; users can
+    -- hide unwanted ones via the hidden flag and clone them to create variants
+    -- (source = 'user').
+    CREATE TABLE IF NOT EXISTS swarm_presets (
+      id          TEXT    PRIMARY KEY,
+      name        TEXT    NOT NULL,
+      description TEXT    NOT NULL DEFAULT '',
+      category    TEXT    NOT NULL,
+      tags        TEXT    NOT NULL DEFAULT '[]',
+      config_json TEXT    NOT NULL,
+      is_builtin  INTEGER NOT NULL DEFAULT 0,
+      source      TEXT    NOT NULL DEFAULT 'user',
+      version     INTEGER NOT NULL DEFAULT 1,
+      hidden      INTEGER NOT NULL DEFAULT 0,
+      created_at  INTEGER NOT NULL,
+      updated_at  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_swarm_presets_category ON swarm_presets(category);
+    CREATE INDEX IF NOT EXISTS idx_swarm_presets_builtin  ON swarm_presets(is_builtin);
   `);
 
   // Lightweight migration: add columns that were added after the initial release.
@@ -293,6 +316,10 @@ export function initDb() {
   repairDanglingTodosOldFks();
   // Seed default coordinator and subagent templates (INSERT OR IGNORE — safe to re-run).
   seedDefaultTemplates();
+  // Seed built-in swarm presets. Failure-tolerant: the registry module
+  // (services/swarm-presets) is built in a later wave, so on a tree where it
+  // doesn't exist yet we log and no-op instead of crashing initDb().
+  seedBuiltinPresets();
 
   const providers = db.prepare<{ provider: string }[], { count: number }>(
     `SELECT COUNT(*) AS count FROM integrations`
@@ -807,6 +834,94 @@ Du erhältst im User-Prompt:
     null,
   );
 }
+
+/**
+ * Mirror code-defined built-in presets into the `swarm_presets` table.
+ *
+ * Built-ins live as TS constants in `services/swarm-presets/index.ts` so the
+ * source-of-truth is version-controlled and reviewable. We seed via
+ * INSERT OR IGNORE on the PRIMARY KEY `id` — additive only, never overwriting
+ * user edits. To ship a breaking change to a built-in, bump the preset's `id`
+ * (e.g. `p01-code-review-council` → `p01-code-review-council-v2`); the new row
+ * appears alongside the old one and the user opts in by switching.
+ *
+ * Deferred import: the presets module is added in Wave 5 (T5.4). Until it
+ * exists, this function logs a warning and no-ops so initDb() stays bootable
+ * on any tree that hasn't yet built that wave.
+ */
+function seedBuiltinPresets() {
+  // We use `import()` rather than a top-level `import` so a missing module
+  // doesn't break TS resolution at the call site or kill initDb at runtime.
+  // Fire-and-forget: the seed is best-effort and runs out-of-band; it never
+  // blocks app startup. Subsequent process restarts re-attempt.
+  void (async () => {
+    let mod: { BUILTIN_PRESETS?: BuiltinPresetSeed[] };
+    try {
+      // Path built at runtime so TS doesn't try to resolve the (yet-to-exist)
+      // module at compile time. Once the registry lands in Wave 5 we can
+      // switch this back to a literal `import('./services/swarm-presets/index.js')`.
+      const modulePath = './services/swarm-presets/index.js';
+      mod = (await import(modulePath)) as {
+        BUILTIN_PRESETS?: BuiltinPresetSeed[];
+      };
+    } catch (err) {
+      // Module not built yet — expected during Wave 1 of the composer rollout.
+      // Once Wave 5 lands the import resolves and this branch goes silent.
+      const reason = err instanceof Error ? err.message : String(err);
+      console.warn(`[swarm-presets] skip seed — registry not available (${reason})`);
+      return;
+    }
+    const presets = mod.BUILTIN_PRESETS;
+    if (!presets || presets.length === 0) return;
+
+    const insert = db.prepare(`
+      INSERT OR IGNORE INTO swarm_presets
+        (id, name, description, category, tags, config_json,
+         is_builtin, source, version, hidden, created_at, updated_at)
+      VALUES (@id, @name, @description, @category, @tags, @config_json,
+              1, @source, @version, 0, @now, @now)
+    `);
+    const seedAll = db.transaction((rows: BuiltinPresetSeed[]) => {
+      const now = Math.floor(Date.now() / 1000);
+      for (const p of rows) {
+        insert.run({
+          id: p.id,
+          name: p.name,
+          description: p.description ?? '',
+          category: p.category,
+          tags: JSON.stringify(p.tags ?? []),
+          config_json: JSON.stringify(p.config),
+          source: p.source ?? 'builtin',
+          version: p.version ?? 1,
+          now,
+        });
+      }
+    });
+    try {
+      seedAll(presets);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      console.warn(`[swarm-presets] seed failed: ${reason}`);
+    }
+  })();
+}
+
+/**
+ * Shape the seeder accepts from the (deferred) presets registry. Defined here
+ * — not imported — so this file stays self-sufficient until Wave 5 lands the
+ * real registry. The registry module re-defines the same fields in its own
+ * `SwarmPreset` type; both must stay in sync (single small struct, low risk).
+ */
+type BuiltinPresetSeed = {
+  id: string;
+  name: string;
+  description?: string;
+  category: string;
+  tags?: string[];
+  config: unknown;
+  source?: string;
+  version?: number;
+};
 
 /**
  * Self-heal databases where the earlier (broken) migration silently rewrote FKs
