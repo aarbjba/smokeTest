@@ -1,10 +1,14 @@
 /**
- * Smoke test for the LangGraph subgraph factories (T3.1).
+ * Smoke test for the LangGraph subgraph factories.
  *
- * Imports each factory, calls it with the matching sample config from
- * `swarm-topology/metadata.ts`, and confirms a CompiledStateGraph is
- * returned without throwing. The graph is NOT invoked — that would spawn
- * Claude processes, which the smoke test deliberately avoids.
+ * Imports register-all to populate the registry, then iterates over every
+ * SwarmTopology and tries to compile its factory using the canonical
+ * sample config from `swarm-topology/metadata.ts`. Topologies whose factory
+ * isn't registered yet are skipped (so this smoke grows automatically as
+ * Wave 3 lands the remaining factories).
+ *
+ * The graph is NOT invoked — that would spawn Claude processes. Compilation
+ * alone catches schema/state/edge mismatches at the narrowest interface.
  *
  * Run via: npx tsx apps/api/scripts/subgraph-factories-smoke.ts
  */
@@ -15,19 +19,27 @@ import { getSubgraphFactory } from '../src/services/swarm-runtime-langgraph/subg
 import type { RunContext } from '../src/services/swarm-runtime.js';
 import type { SwarmTopology } from '../src/swarm-schemas.js';
 
-const TARGET_TOPOLOGIES: SwarmTopology[] = [
+const ALL_TOPOLOGIES: SwarmTopology[] = [
   'concurrent',
   'sequential',
   'mixture-of-agents',
   'majority-voting',
   'round-robin',
+  'debate-with-judge',
+  'council-as-judge',
+  'hierarchical',
+  'groupchat',
+  'agent-rearrange',
+  'graph-workflow',
+  'heavy-swarm',
+  'planner-worker',
 ];
 
 /**
  * Build a synthetic RunContext that satisfies the factory closures without
- * touching real Claude processes or persistent state. The factories only
- * read `ctx.runDb` (during seed/sync nodes — but we never invoke the graph)
- * and `ctx.config.goal`. An in-memory SQLite suffices.
+ * touching real Claude processes or persistent state. Factories may read
+ * `ctx.runDb` (during seed/sync nodes — but we never invoke the graph) and
+ * `ctx.config.goal`. An in-memory SQLite plus the minimum schema covers it.
  */
 function fakeContext(config: typeof TOPOLOGY_METADATA[SwarmTopology]['sampleConfig']): RunContext {
   const runDb = new Database(':memory:');
@@ -39,6 +51,14 @@ function fakeContext(config: typeof TOPOLOGY_METADATA[SwarmTopology]['sampleConf
       written_by TEXT NOT NULL,
       written_at INTEGER NOT NULL,
       is_current INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      agent_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      created_at INTEGER NOT NULL
     );
   `);
   return {
@@ -54,22 +74,31 @@ function fakeContext(config: typeof TOPOLOGY_METADATA[SwarmTopology]['sampleConf
   };
 }
 
-let failures = 0;
-for (const topology of TARGET_TOPOLOGIES) {
+let ok = 0;
+let skip = 0;
+let fail = 0;
+
+for (const topology of ALL_TOPOLOGIES) {
   const sample  = TOPOLOGY_METADATA[topology].sampleConfig;
-  const ctx     = fakeContext(sample);
+  let factory;
   try {
-    const factory  = getSubgraphFactory(topology);
+    factory = getSubgraphFactory(topology);
+  } catch {
+    console.log(`SKIP ${topology}  (factory not yet registered)`);
+    skip += 1;
+    continue;
+  }
+
+  const ctx = fakeContext(sample);
+  try {
     const compiled = factory(sample, ctx, 0);
-    if (!compiled) {
-      throw new Error('factory returned a falsy value');
+    if (!compiled || typeof (compiled as { invoke?: unknown }).invoke !== 'function') {
+      throw new Error('factory result missing .invoke — not a CompiledStateGraph');
     }
-    if (typeof (compiled as { invoke?: unknown }).invoke !== 'function') {
-      throw new Error('returned object is missing .invoke — not a CompiledStateGraph');
-    }
-    console.log(`OK ${topology}`);
+    console.log(`OK   ${topology}`);
+    ok += 1;
   } catch (err) {
-    failures += 1;
+    fail += 1;
     const message = err instanceof Error ? err.message : String(err);
     console.error(`FAIL ${topology}: ${message}`);
   } finally {
@@ -77,8 +106,5 @@ for (const topology of TARGET_TOPOLOGIES) {
   }
 }
 
-if (failures > 0) {
-  console.error(`\n${failures} factory smoke check(s) failed.`);
-  process.exit(1);
-}
-console.log(`\nAll ${TARGET_TOPOLOGIES.length} factories compiled cleanly.`);
+console.log(`\n${ok} ok, ${skip} skipped, ${fail} failed (of ${ALL_TOPOLOGIES.length} total)`);
+if (fail > 0) process.exit(1);
