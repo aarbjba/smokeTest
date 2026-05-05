@@ -8,6 +8,7 @@ import { treeKill } from './claude-sessions.js';
 import type { SwarmConfig, AgentCoordinatorConfig, ModelTier } from '../swarm-schemas.js';
 import { MODEL_IDS } from '../swarm-schemas.js';
 import { getTopologyHandler } from './swarm-topology/index.js';
+import { validateNesting } from './swarm-runtime-langgraph/nesting-validator.js';
 
 const CLAUDE_CMD  = process.env.CLAUDE_CLI ?? 'claude';
 const IS_WINDOWS  = process.platform === 'win32';
@@ -408,6 +409,14 @@ export async function runSwarm(
   emitEvent: EmitFn,
   signal?:   AbortSignal,
 ): Promise<{ runId: string; status: 'done' | 'error' | 'aborted' }> {
+  // Architectural pre-flight: depth, total node count, no self-reference.
+  // Throws *before* any DB row, MCP-config file, or Claude process is created
+  // so an invalid config can never leak partial state into the run-DB.
+  const nesting = validateNesting(config);
+  if (!nesting.valid) {
+    throw new Error(`Invalid swarm config: ${nesting.errors.join('; ')}`);
+  }
+
   const runId  = generateRunId();
   const runDb  = createRunDb(runId);
   const dbPath = runDbPath(runId);
