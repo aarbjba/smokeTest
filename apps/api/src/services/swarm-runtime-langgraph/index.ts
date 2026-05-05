@@ -24,6 +24,7 @@ import { db as mainDb } from '../../db.js';
 import { createRunDb, generateRunId, runDbPath } from '../swarm-db.js';
 import type { SwarmConfig, CoordinatorConfig } from '../../swarm-schemas.js';
 import type { EmitFn } from '../swarm-runtime.js';
+import { ensureTokensKindColumn } from './token-rollup.js';
 
 /**
  * Recursively walks the coordinator tree of `config` and returns true if any
@@ -101,6 +102,11 @@ export async function runSwarmLangGraph(
     `INSERT INTO swarm_runs (id, config_json, goal, status, db_path, coordinator_count, started_at)
      VALUES (?, ?, ?, 'running', ?, ?, unixepoch())`,
   ).run(runId, JSON.stringify(config), config.goal, dbPath, config.coordinators.length);
+
+  // Wire `kind` column onto the run-DB tokens table so subgraph rollup rows
+  // can be distinguished from leaf rows. Idempotent — see token-rollup.ts
+  // for why this lives here rather than in db.ts.
+  ensureTokensKindColumn(runDb);
 
   const validation = await tryValidateNesting(config);
 
