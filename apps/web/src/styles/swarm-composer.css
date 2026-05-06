@@ -1,0 +1,142 @@
+/**
+ * Layout + chrome for the Swarm Composer view.
+ * Three-pane: preset browser (left), tree editor (center), preview (right).
+ */
+
+.composer-shell {
+  display: grid;
+  grid-template-columns: 280px 1fr 380px;
+  gap: 0.75rem;
+  height: calc(100vh - 80px);
+  padding: 0.75rem;
+  box-sizing: border-box;
+}
+
+.composer-pane {
+  background: var(--panel-bg, #14171c);
+  border-radius: 8px;
+  overflow: auto;
+  padding: 0.75rem;
+}
+
+.composer-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.composer-toolbar button {
+  padding: 0.4rem 0.75rem;
+  border-radius: 4px;
+  border: 1px solid var(--border, #333);
+  background: var(--btn-bg, #1f232c);
+  color: var(--text, #e0e0e0);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.composer-toolbar button:hover  { background: var(--btn-hover, #2a2f3a); }
+.composer-toolbar button:disabled { opacity: 0.5; cursor: not-allowed; }
+.composer-toolbar button.primary  { background: var(--accent, #00bcd4); color: #0a0c10; border-color: transparent; }
+.composer-toolbar button.danger   { background: #b34b4b; color: white; border-color: transparent; }
+
+.composer-stats {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--muted, #aaa);
+  margin-left: auto;
+}
+.composer-stats .badge { padding: 0.15rem 0.5rem; border-radius: 4px; background: #1f232c; }
+.composer-stats .badge.valid   { color: #4caf50; }
+.composer-stats .badge.invalid { color: #f44336; }
+
+.composer-empty {
+  text-align: center;
+  color: var(--muted, #888);
+  padding: 3rem 1rem;
+}
+
+.failure-toggle {
+  display: inline-flex;
+  gap: 0.25rem;
+  font-size: 0.7rem;
+  margin-left: 0.5rem;
+}
+.failure-toggle button {
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--border, #333);
+  background: transparent;
+  color: var(--muted, #aaa);
+  cursor: pointer;
+}
+.failure-toggle button.active {
+  background: var(--accent, #00bcd4);
+  color: #0a0c10;
+  border-color: transparent;
+}
+
+.coord-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.coord-edit input,
+.coord-edit textarea,
+.coord-edit select {
+  background: #0d0f13;
+  color: var(--text, #e0e0e0);
+  border: 1px solid var(--border, #333);
+  padding: 0.35rem 0.5rem;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+.coord-edit textarea { min-height: 6em; resize: vertical; }
+.coord-edit label    { font-size: 0.75rem; color: var(--muted, #aaa); }
+
+.json-preview {
+  font-family: 'Fira Code', 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  white-space: pre;
+  background: #0a0c10;
+  border-radius: 4px;
+  padding: 0.75rem;
+  overflow: auto;
+  max-height: 100%;
+  color: #d4d4d4;
+}
+.json-preview .json-key    { color: #9cdcfe; }
+.json-preview .json-string { color: #ce9178; }
+.json-preview .json-number { color: #b5cea8; }
+.json-preview .json-bool   { color: #569cd6; }
+.json-preview .json-null   { color: #569cd6; font-style: italic; }
+
+.event-ticker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.75rem;
+}
+.event-row {
+  display: grid;
+  grid-template-columns: 5em 8em 9em 1fr;
+  gap: 0.5rem;
+  padding: 0.25rem 0.4rem;
+  border-radius: 4px;
+  background: #14171c;
+}
+.event-row .ev-time  { color: var(--muted, #888); }
+.event-row .ev-agent { color: #9cdcfe; }
+.event-row .ev-type  { font-weight: 600; }
+.event-row.ev-coordinator-start { border-left: 3px solid #2196f3; }
+.event-row.ev-coordinator-end   { border-left: 3px solid #4caf50; }
+.event-row.ev-coordinator-error { border-left: 3px solid #f44336; }
+.event-row.ev-blackboard-write  { border-left: 3px solid #ffc107; }
+.event-row.ev-bus-message       { border-left: 3px solid #9c27b0; }
+.event-row.ev-topology-phase-change { border-left: 3px solid #ff9800; }
+.event-row.ev-progress          { border-left: 3px solid #00bcd4; }

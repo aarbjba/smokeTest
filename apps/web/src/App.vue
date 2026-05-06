@@ -93,6 +93,7 @@ onUnmounted(() => {
         <RouterLink to="/pending">📥 Pendliste</RouterLink>
         <RouterLink to="/swarm">⚡ Swarm</RouterLink>
         <RouterLink to="/swarm/topologies">🧪 Topologien</RouterLink>
+        <RouterLink to="/swarm/composer">🪄 Composer</RouterLink>
         <RouterLink to="/papierkorb">🗑 Papierkorb</RouterLink>
         <RouterLink to="/settings">Einstellungen</RouterLink>
       </nav>

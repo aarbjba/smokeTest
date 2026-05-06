@@ -1,0 +1,71 @@
+/**
+ * Topology color tokens. One CSS variable per topology, used as left-border
+ * accents on coordinator cards in the Composer and Replay views.
+ */
+:root {
+  --topo-concurrent:          #00bcd4;
+  --topo-sequential:          #ff9800;
+  --topo-mixture-of-agents:   #9c27b0;
+  --topo-majority-voting:     #f44336;
+  --topo-round-robin:         #009688;
+  --topo-debate-with-judge:   #e91e63;
+  --topo-council-as-judge:    #673ab7;
+  --topo-hierarchical:        #3f51b5;
+  --topo-groupchat:           #2196f3;
+  --topo-agent-rearrange:     #4caf50;
+  --topo-graph-workflow:      #8bc34a;
+  --topo-heavy-swarm:         #cddc39;
+  --topo-planner-worker:      #ffc107;
+}
+
+/* Status-pulse animation for cards reflecting a coordinator that is
+   actively running a turn. */
+@keyframes swarm-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 188, 212, 0.45); }
+  50%      { box-shadow: 0 0 0 6px rgba(0, 188, 212, 0); }
+}
+@keyframes swarm-shake {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-3px); }
+  75%      { transform: translateX(3px); }
+}
+
+.swarm-card {
+  border-left: 4px solid var(--topo-color, var(--accent, #888));
+  background: var(--card-bg, #1a1d24);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  margin: 0.5rem 0;
+  transition: background 120ms ease, transform 120ms ease;
+}
+.swarm-card:hover  { background: var(--card-hover, #1f232c); }
+.swarm-card.is-selected { outline: 2px solid var(--topo-color, var(--accent, #88aaff)); }
+
+.swarm-card.status-running { animation: swarm-pulse 1.2s ease-in-out infinite; }
+.swarm-card.status-error   { animation: swarm-shake 0.4s ease-in-out 2; border-left-color: #f44336; }
+.swarm-card.status-done    { opacity: 0.85; }
+
+.topo-badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  background: var(--topo-color, #444);
+  color: white;
+  text-transform: uppercase;
+}
+
+.status-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+  margin-left: 0.5rem;
+}
+.status-badge.running { background: #00bcd4; color: white; }
+.status-badge.done    { background: #4caf50; color: white; }
+.status-badge.error   { background: #f44336; color: white; }
+.status-badge.idle    { background: #555; color: #ccc; }
