@@ -127,8 +127,9 @@ export function buildHeavySwarm(
     .map(s => `- ${s.id} (${s.role || 'specialist'})`)
     .join('\n');
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const State = Annotation.Root({
-    ...BASE_STATE,
+    ...(BASE_STATE as any),
     /** Per-loop captain JSON parsed into id → question map (last loop wins). */
     captainQuestions: Annotation<Record<string, string>>({
       reducer: (_old, next) => next,

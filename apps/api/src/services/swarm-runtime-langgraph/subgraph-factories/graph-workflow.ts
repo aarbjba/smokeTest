@@ -145,8 +145,9 @@ export function buildGraphWorkflow(
     agentLeaves(config.coordinators).map(c => [c.id, c] as const),
   );
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const State = Annotation.Root({
-    ...BASE_STATE,
+    ...(BASE_STATE as any),
     nodeOutputs: Annotation<Record<string, string>>({
       reducer: (a, b) => ({ ...(a ?? {}), ...(b ?? {}) }),
       default: () => ({}),
@@ -158,7 +159,8 @@ export function buildGraphWorkflow(
     }),
   });
 
-  const graph = new StateGraph(State);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const graph = new StateGraph(State as any);
 
   // One node per (loop, layer) pair. Names: "loop1_layer1", "loop1_layer2", ...
   const layerNodeNames: string[] = [];

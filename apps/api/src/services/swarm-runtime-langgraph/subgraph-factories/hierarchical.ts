@@ -27,8 +27,10 @@
  */
 import { Annotation, StateGraph, START, END, type CompiledStateGraph } from '@langchain/langgraph';
 import { RunnableLambda } from '@langchain/core/runnables';
-import type { SwarmConfig, CoordinatorConfig } from '../../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../../swarm-schemas.js';
+import { agentLeaves } from '../../../swarm-schemas.js';
 import { spawnCoordinator, runCoordinatorsInParallel, type RunContext } from '../../swarm-runtime.js';
+import { registerFactory } from './index.js';
 
 // ─── State shape ────────────────────────────────────────────────────────────
 
@@ -71,9 +73,9 @@ type HierarchicalStateType = typeof HierarchicalState.State;
 
 // ─── Role resolution ────────────────────────────────────────────────────────
 
-interface HierarchicalRoles { director: CoordinatorConfig; workers: CoordinatorConfig[]; }
+interface HierarchicalRoles { director: AgentCoordinatorConfig; workers: AgentCoordinatorConfig[]; }
 
-function resolveRoles(coords: CoordinatorConfig[]): HierarchicalRoles {
+function resolveRoles(coords: AgentCoordinatorConfig[]): HierarchicalRoles {
   const directors = coords.filter(c => c.role.toLowerCase().includes('director'));
   if (directors.length !== 1) {
     throw new Error('hierarchical requires exactly one coordinator with role containing "director"');
@@ -141,7 +143,7 @@ export function buildHierarchical(
   ctx: RunContext,
   _depth: number,
 ): CompiledStateGraph<HierarchicalStateType, Partial<HierarchicalStateType>, string> {
-  const roles    = resolveRoles(config.coordinators);
+  const roles    = resolveRoles(agentLeaves(config.coordinators));
   const maxLoops = config.topologyOptions?.maxDirectorLoops ?? 3;
 
   const graph = new StateGraph(HierarchicalState);
@@ -247,3 +249,6 @@ export function buildHierarchical(
 
   return graph.compile() as CompiledStateGraph<HierarchicalStateType, Partial<HierarchicalStateType>, string>;
 }
+
+
+registerFactory('hierarchical', buildHierarchical as never);

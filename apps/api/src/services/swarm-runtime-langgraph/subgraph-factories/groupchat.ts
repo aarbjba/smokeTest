@@ -31,9 +31,12 @@ import { RunnableLambda } from '@langchain/core/runnables';
 import type {
   SwarmConfig,
   CoordinatorConfig,
+  AgentCoordinatorConfig,
   GroupchatSpeakerStrategy,
 } from '../../../swarm-schemas.js';
+import { agentLeaves } from '../../../swarm-schemas.js';
 import { spawnCoordinator, type RunContext } from '../../swarm-runtime.js';
+import { registerFactory } from './index.js';
 
 // ─── State shape ────────────────────────────────────────────────────────────
 
@@ -107,7 +110,7 @@ function extractMentions(text: string, knownIds: ReadonlySet<string>): string[] 
 
 async function runOneTurn(
   ctx: RunContext,
-  coord: CoordinatorConfig,
+  coord: AgentCoordinatorConfig,
   loop: number,
   totalLoops: number,
   strategy: GroupchatSpeakerStrategy,
@@ -136,7 +139,7 @@ async function runOneTurn(
 
 async function runRoundRobin(
   ctx: RunContext,
-  agents: CoordinatorConfig[],
+  agents: AgentCoordinatorConfig[],
   loop: number,
   totalLoops: number,
   roster: string,
@@ -151,7 +154,7 @@ async function runRoundRobin(
 
 async function runRandom(
   ctx: RunContext,
-  agents: CoordinatorConfig[],
+  agents: AgentCoordinatorConfig[],
   loop: number,
   totalLoops: number,
   roster: string,
@@ -162,7 +165,7 @@ async function runRandom(
 
 async function runRandomDynamic(
   ctx: RunContext,
-  agents: CoordinatorConfig[],
+  agents: AgentCoordinatorConfig[],
   loop: number,
   totalLoops: number,
   roster: string,
@@ -171,13 +174,13 @@ async function runRandomDynamic(
   const cap = agents.length * 3;
   const spoken = new Set<string>();
   const byId = new Map(agents.map(a => [a.id, a] as const));
-  let next: CoordinatorConfig | undefined = agents[Math.floor(Math.random() * agents.length)];
+  let next: AgentCoordinatorConfig | undefined = agents[Math.floor(Math.random() * agents.length)];
 
   for (let iter = 0; iter < cap && spoken.size < agents.length; iter++) {
     if (ctx.abort.signal.aborted) break;
     if (!next) break;
 
-    let coord: CoordinatorConfig = next;
+    let coord: AgentCoordinatorConfig = next as AgentCoordinatorConfig;
     if (spoken.has(coord.id)) {
       const remaining = agents.find(a => !spoken.has(a.id));
       if (!remaining) break;
@@ -205,7 +208,7 @@ export function buildGroupchat(
   }
   const totalLoops = config.topologyOptions?.groupchatLoops           ?? 1;
   const strategy   = config.topologyOptions?.groupchatSpeakerStrategy ?? 'round-robin';
-  const agents     = [...config.coordinators];
+  const agents     = [...agentLeaves(config.coordinators)];
   const knownIds   = new Set(agents.map(a => a.id));
   const roster     = agents.map(a => `- @${a.id} (${a.role || 'agent'})`).join('\n');
 
@@ -237,3 +240,6 @@ export function buildGroupchat(
 
   return graph.compile() as CompiledStateGraph<GroupchatStateType, Partial<GroupchatStateType>, string>;
 }
+
+
+registerFactory('groupchat', buildGroupchat as never);

@@ -209,8 +209,9 @@ export function buildPlannerWorker(
     throw new Error(`planner-worker: plannerWorkerLoops=${totalCycles} requires a judge coordinator (role contains "judge")`);
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const State = Annotation.Root({
-    ...BASE_STATE,
+    ...(BASE_STATE as any),
     /** Visibility-only mirror of swarm_tasks counts; the real queue lives in the DB. */
     taskQueueState: Annotation<QueueCounts>({
       reducer: (_old, next) => next,
@@ -222,7 +223,8 @@ export function buildPlannerWorker(
     }),
   });
 
-  const graph = new StateGraph(State);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const graph = new StateGraph(State as any);
 
   // Build per-cycle nodes. The chain is constructed up-front for all
   // plannerWorkerLoops; the judge's verdict drives early termination via
@@ -238,8 +240,9 @@ export function buildPlannerWorker(
       if (ctx.abort.signal.aborted) return {};
 
       // Between-cycle pruning mirrors native handler's prepareNextCycle.
-      if (cycleHere > 1 && s.priorVerdict) {
-        prepareNextCycle(ctx, s.priorVerdict);
+      const priorVerdict = (s as { priorVerdict: CycleVerdict | null }).priorVerdict;
+      if (cycleHere > 1 && priorVerdict) {
+        prepareNextCycle(ctx, priorVerdict);
       }
 
       emitTopologyEvent(ctx, 'topology:phase_change', {
@@ -253,7 +256,7 @@ export function buildPlannerWorker(
         cycle:                  String(cycleHere),
         total_cycles:           String(totalCycles),
         worker_count:           String(roles.workers.length),
-        previous_cycle_context: renderPriorVerdict(s.priorVerdict, cycleHere),
+        previous_cycle_context: renderPriorVerdict(priorVerdict, cycleHere),
         max_turns_hint:         String(roles.planner.maxTurns ?? 12),
       });
 

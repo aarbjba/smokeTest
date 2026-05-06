@@ -29,8 +29,10 @@
  */
 import { Annotation, StateGraph, START, END, type CompiledStateGraph } from '@langchain/langgraph';
 import { RunnableLambda } from '@langchain/core/runnables';
-import type { SwarmConfig, CoordinatorConfig } from '../../../swarm-schemas.js';
+import type { SwarmConfig, AgentCoordinatorConfig } from '../../../swarm-schemas.js';
+import { agentLeaves } from '../../../swarm-schemas.js';
 import { spawnCoordinator, type RunContext } from '../../swarm-runtime.js';
+import { registerFactory } from './index.js';
 
 // ─── State shape ────────────────────────────────────────────────────────────
 
@@ -59,7 +61,7 @@ type CouncilStateType = typeof CouncilState.State;
 // ─── Inline coord-as-node wrapper (TODO: replace with shared T2.2 helper) ───
 
 function coordToNode(
-  coord: CoordinatorConfig,
+  coord: AgentCoordinatorConfig,
   ctx: RunContext,
   _depth: number,
   buildVars: (state: CouncilStateType) => Record<string, string>,
@@ -76,9 +78,9 @@ function coordToNode(
 
 // ─── Role resolution ────────────────────────────────────────────────────────
 
-interface CouncilRoles { judges: CoordinatorConfig[]; aggregator: CoordinatorConfig; }
+interface CouncilRoles { judges: AgentCoordinatorConfig[]; aggregator: AgentCoordinatorConfig; }
 
-function resolveRoles(coords: CoordinatorConfig[]): CouncilRoles {
+function resolveRoles(coords: AgentCoordinatorConfig[]): CouncilRoles {
   const aggregators = coords.filter(c => c.role.toLowerCase().includes('aggregator'));
   if (aggregators.length !== 1) {
     throw new Error('council-as-judge requires exactly one coordinator with role containing "aggregator"');
@@ -111,7 +113,7 @@ export function buildCouncilAsJudge(
   ctx: RunContext,
   depth: number,
 ): CompiledStateGraph<CouncilStateType, Partial<CouncilStateType>, string> {
-  const roles = resolveRoles(config.coordinators);
+  const roles = resolveRoles(agentLeaves(config.coordinators));
   const graph = new StateGraph(CouncilState);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g: any = graph;
@@ -164,3 +166,5 @@ export function buildCouncilAsJudge(
 
   return graph.compile() as CompiledStateGraph<CouncilStateType, Partial<CouncilStateType>, string>;
 }
+
+registerFactory('council-as-judge', buildCouncilAsJudge as never);

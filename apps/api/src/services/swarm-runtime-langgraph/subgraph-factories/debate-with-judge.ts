@@ -24,8 +24,10 @@
  */
 import { Annotation, StateGraph, START, END, type CompiledStateGraph } from '@langchain/langgraph';
 import { RunnableLambda } from '@langchain/core/runnables';
-import type { SwarmConfig, CoordinatorConfig } from '../../../swarm-schemas.js';
+import type { SwarmConfig, CoordinatorConfig, AgentCoordinatorConfig } from '../../../swarm-schemas.js';
+import { agentLeaves } from '../../../swarm-schemas.js';
 import { spawnCoordinator, type RunContext } from '../../swarm-runtime.js';
+import { registerFactory } from './index.js';
 
 // ─── State shape ────────────────────────────────────────────────────────────
 //
@@ -73,7 +75,7 @@ type DebateStateType = typeof DebateState.State;
  * MCP `write_blackboard` tool — there is nothing for us to do here.
  */
 function coordToNode(
-  coord: CoordinatorConfig,
+  coord: AgentCoordinatorConfig,
   ctx: RunContext,
   _depth: number,
   buildVars: (state: DebateStateType) => Record<string, string>,
@@ -90,14 +92,14 @@ function coordToNode(
 
 // ─── Role resolution (mirrors native handler) ───────────────────────────────
 
-interface DebateRoles { pro: CoordinatorConfig; con: CoordinatorConfig; judge: CoordinatorConfig; }
+interface DebateRoles { pro: AgentCoordinatorConfig; con: AgentCoordinatorConfig; judge: AgentCoordinatorConfig; }
 
-function findByRole(coords: CoordinatorConfig[], needle: string): CoordinatorConfig | null {
+function findByRole(coords: AgentCoordinatorConfig[], needle: string): AgentCoordinatorConfig | null {
   const n = needle.toLowerCase();
   return coords.find(c => c.role.toLowerCase().includes(n)) ?? null;
 }
 
-function resolveRoles(coords: CoordinatorConfig[]): DebateRoles {
+function resolveRoles(coords: AgentCoordinatorConfig[]): DebateRoles {
   const pro   = findByRole(coords, 'pro');
   const con   = findByRole(coords, 'con');
   const judge = findByRole(coords, 'judge');
@@ -137,7 +139,7 @@ export function buildDebateWithJudge(
   depth: number,
 ): CompiledStateGraph<DebateStateType, Partial<DebateStateType>, string> {
   const rounds = config.topologyOptions?.debateRounds ?? 3;
-  const roles  = resolveRoles(config.coordinators);
+  const roles  = resolveRoles(agentLeaves(config.coordinators));
 
   const graph = new StateGraph(DebateState);
 
@@ -209,3 +211,6 @@ function buildSpeakerVars(
     max_turns_hint:  '8',
   };
 }
+
+
+registerFactory('debate-with-judge', buildDebateWithJudge as never);
