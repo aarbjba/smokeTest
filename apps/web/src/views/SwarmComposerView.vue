@@ -11,13 +11,16 @@ import SwarmTreeNode from '../components/SwarmComposer/SwarmTreeNode.vue';
 import LiveJsonPreview from '../components/SwarmComposer/LiveJsonPreview.vue';
 import LiveEventTicker from '../components/SwarmComposer/LiveEventTicker.vue';
 import SaveAsPresetModal from '../components/SwarmComposer/SaveAsPresetModal.vue';
+import NewSwarmModal from '../components/SwarmComposer/NewSwarmModal.vue';
 
 const route    = useRoute();
 const composer = useComposerStore();
 const showSaveModal = ref(false);
-const rightTab = ref<'json' | 'events'>('json');
+const showNewModal  = ref(false);
+const rightTab  = ref<'json' | 'events'>('json');
 const validating = ref(false);
 const running    = ref(false);
+const runError   = ref<string | null>(null);
 
 onMounted(async () => {
   const presetId = route.params.presetId as string | undefined;
@@ -49,19 +52,21 @@ async function validate() {
 }
 
 async function run() {
-  running.value = true;
+  running.value  = true;
+  runError.value = null;
   rightTab.value = 'events';
   try { await composer.runSwarm(); }
-  catch (e) { alert('Run failed: ' + (e instanceof Error ? e.message : String(e))); }
+  catch (e) {
+    runError.value = e instanceof Error ? e.message : String(e);
+    // Auto-dismiss after 8 s so it doesn't stay forever.
+    setTimeout(() => { runError.value = null; }, 8000);
+  }
   finally { running.value = false; }
 }
 
-function startEmpty() {
-  const topo = prompt(`Topologie für neuen Tree:\nMögliche Werte: ${ALL_TOPOLOGIES.join(', ')}`, 'sequential') as SwarmTopology | null;
-  if (!topo) return;
-  if (!ALL_TOPOLOGIES.includes(topo)) { alert('Unbekannte Topologie'); return; }
-  const goal = prompt('Goal:', 'Insert your goal here.') ?? '';
+function handleCreate(topo: SwarmTopology, goal: string) {
   composer.loadEmpty(topo, goal);
+  showNewModal.value = false;
 }
 
 const validationLabel = computed(() => {
@@ -88,6 +93,7 @@ function setRootGoal(value: string) {
 }
 </script>
 
+
 <template>
   <div class="composer-shell">
     <!-- LEFT: Preset Browser -->
@@ -98,7 +104,7 @@ function setRootGoal(value: string) {
     <!-- CENTER: Tree Editor -->
     <main class="composer-pane">
       <div class="composer-toolbar">
-        <button @click="startEmpty">+ Leer</button>
+        <button @click="showNewModal = true">+ Leer</button>
         <button @click="validate" :disabled="!composer.tree || validating">
           {{ validating ? 'Validiere…' : 'Validieren' }}
         </button>
@@ -121,32 +127,37 @@ function setRootGoal(value: string) {
         </span>
       </div>
 
+      <div v-if="runError" class="run-error-banner">
+        <span>⚠ Run fehlgeschlagen: {{ runError }}</span>
+        <button @click="runError = null" class="run-error-close" title="Schließen">✕</button>
+      </div>
+
       <div v-if="!composer.tree" class="composer-empty">
         <p>Kein Tree geladen.</p>
         <p>Wähle links eine <strong>Vorlage</strong> oder klicke <strong>+ Leer</strong>.</p>
       </div>
 
       <div v-else>
-        <div class="root-config" style="background: #14171c; border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem;">
-          <div style="display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem;">
-            <strong>Root-Topologie:</strong>
+        <div class="root-config">
+          <div class="root-config-row">
+            <strong class="root-config-label">Root-Topologie:</strong>
             <select :value="composer.tree.topology" @change="(e) => changeRootTopology((e.target as HTMLSelectElement).value as SwarmTopology)">
               <option v-for="t in ALL_TOPOLOGIES" :key="t" :value="t">{{ TOPOLOGY_LABELS[t] }}</option>
             </select>
-            <button @click="addAgentToRoot" style="margin-left: auto;">+ Agent</button>
+            <button @click="addAgentToRoot" class="root-add-btn">+ Agent</button>
             <select
               @change="(e) => { addSubswarmToRoot((e.target as HTMLSelectElement).value as SwarmTopology); (e.target as HTMLSelectElement).value = ''; }"
-              style="font-size: 0.8rem;"
+              class="root-sub-select"
             >
               <option value="">+ Sub-Swarm…</option>
               <option v-for="t in ALL_TOPOLOGIES" :key="t" :value="t">{{ TOPOLOGY_LABELS[t] }}</option>
             </select>
           </div>
-          <label style="display: block; font-size: 0.75rem; color: var(--muted, #aaa);">Goal:</label>
+          <label class="root-goal-label">Goal:</label>
           <textarea
+            class="root-goal-input"
             :value="composer.tree.goal"
             @input="setRootGoal(($event.target as HTMLTextAreaElement).value)"
-            style="width: 100%; min-height: 4em; padding: 0.4rem; background: #0d0f13; color: var(--text, #e0e0e0); border: 1px solid var(--border, #333); border-radius: 4px; font-family: inherit; box-sizing: border-box;"
           />
         </div>
 
@@ -172,24 +183,107 @@ function setRootGoal(value: string) {
     </aside>
 
     <SaveAsPresetModal :open="showSaveModal" @close="showSaveModal = false" @saved="(_id) => { showSaveModal = false; }" />
+    <NewSwarmModal :open="showNewModal" @close="showNewModal = false" @create="handleCreate" />
   </div>
 </template>
 
 <style scoped>
-button.active {
-  background: var(--accent, #00bcd4);
-  color: #0a0c10;
-  border-color: transparent;
-}
 button {
   padding: 0.3rem 0.6rem;
-  border-radius: 4px;
-  border: 1px solid var(--border, #333);
-  background: var(--btn-bg, #1f232c);
-  color: var(--text, #e0e0e0);
+  border-radius: var(--radius, 4px);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--fg);
   cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 0.85rem;
 }
-button:hover:not(:disabled) { background: var(--btn-hover, #2a2f3a); }
+button.active {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: transparent;
+}
+button:hover:not(:disabled) { background: var(--bg-elev); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
-select { background: #0d0f13; color: var(--text, #e0e0e0); border: 1px solid var(--border, #333); padding: 0.3rem 0.5rem; border-radius: 4px; }
+
+select {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius, 4px);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+}
+
+/* Root-config block */
+.root-config {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 8px);
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+}
+.root-config-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.root-config-label {
+  color: var(--fg);
+  font-size: 0.85rem;
+}
+.root-add-btn { margin-left: auto; }
+.root-sub-select { font-size: 0.8rem; }
+
+.root-goal-label {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--fg-muted);
+  margin-bottom: 0.25rem;
+}
+.root-goal-input {
+  width: 100%;
+  min-height: 4em;
+  padding: 0.4rem;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 4px);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.root-goal-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* Run-error inline banner */
+.run-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: color-mix(in srgb, var(--danger) 15%, var(--bg-elev));
+  border: 1px solid var(--danger);
+  border-radius: var(--radius, 4px);
+  padding: 0.4rem 0.75rem;
+  font-size: 0.83rem;
+  color: var(--danger);
+  margin-bottom: 0.5rem;
+}
+.run-error-close {
+  background: transparent;
+  border: none;
+  color: var(--danger);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0.1rem 0.3rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.run-error-close:hover { opacity: 0.7; }
 </style>

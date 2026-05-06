@@ -8,7 +8,7 @@
  * IDs from root to the currently focused subtree. An empty path = root.
  */
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref, computed, toRaw } from 'vue';
 import {
   type SwarmConfig,
   type CoordinatorConfig,
@@ -25,9 +25,9 @@ const MAX_RUN_EVENTS = 1000;
 const MAX_UNDO_DEPTH = 10;
 
 function deepClone<T>(v: T): T {
-  return typeof structuredClone === 'function'
-    ? structuredClone(v)
-    : (JSON.parse(JSON.stringify(v)) as T);
+  // toRaw strips Vue Proxy wrappers so structuredClone (and JSON) can handle the value.
+  const raw = toRaw(v) as T;
+  return JSON.parse(JSON.stringify(raw)) as T;
 }
 
 function emptyAgent(id = 'agent-1'): AgentCoordinatorConfig {

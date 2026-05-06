@@ -185,6 +185,23 @@ export const TOPOLOGY_LABELS: Record<SwarmTopology, string> = {
   'planner-worker':    'Planner + Worker',
 };
 
+/** Short German descriptions per topology — shown in NewSwarmModal cards. */
+export const TOPOLOGY_DESCRIPTIONS: Record<SwarmTopology, string> = {
+  concurrent:          'Alle Agenten laufen gleichzeitig, Ergebnisse werden gesammelt.',
+  sequential:          'Agenten führen nacheinander aus, Ausgabe fließt weiter.',
+  'mixture-of-agents': 'Mehrere Experten parallel + ein Aggregator fasst zusammen.',
+  'majority-voting':   'Unabhängige Antworten, Mehrheitsentscheid entscheidet.',
+  'round-robin':       'Agenten rotieren reihum durch die Aufgabe.',
+  'debate-with-judge': 'Zwei Agenten debattieren, ein Richter bewertet.',
+  'council-as-judge':  'Mehrere Richter bewerten parallel und konsolidieren.',
+  hierarchical:        'Director koordiniert Worker-Agenten hierarchisch.',
+  groupchat:           'Freies Gespräch zwischen Agenten mit Moderator.',
+  'agent-rearrange':   'Flexibler Flow per DSL — sequenziell und parallel gemischt.',
+  'graph-workflow':    'Agenten als Knoten in einem gerichteten Graphen.',
+  'heavy-swarm':       'Intensiver Mehrschicht-Prozess für komplexe Analysen.',
+  'planner-worker':    'Planer entwirft den Plan, Worker führt ihn Schritt für Schritt aus.',
+};
+
 /** All valid topologies as an array (for selects). */
 export const ALL_TOPOLOGIES: SwarmTopology[] = [
   'concurrent', 'sequential', 'mixture-of-agents', 'majority-voting',

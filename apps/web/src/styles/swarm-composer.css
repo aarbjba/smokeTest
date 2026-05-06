@@ -1,6 +1,7 @@
 /**
  * Layout + chrome for the Swarm Composer view.
  * Three-pane: preset browser (left), tree editor (center), preview (right).
+ * All colors use CSS custom properties from themes.css — no hardcoded hex values.
  */
 
 .composer-shell {
@@ -13,8 +14,9 @@
 }
 
 .composer-pane {
-  background: var(--panel-bg, #14171c);
-  border-radius: 8px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 8px);
   overflow: auto;
   padding: 0.75rem;
 }
@@ -29,32 +31,32 @@
 
 .composer-toolbar button {
   padding: 0.4rem 0.75rem;
-  border-radius: 4px;
-  border: 1px solid var(--border, #333);
-  background: var(--btn-bg, #1f232c);
-  color: var(--text, #e0e0e0);
+  border-radius: var(--radius, 4px);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--fg);
   cursor: pointer;
   font-size: 0.85rem;
 }
-.composer-toolbar button:hover  { background: var(--btn-hover, #2a2f3a); }
+.composer-toolbar button:hover  { background: var(--bg); }
 .composer-toolbar button:disabled { opacity: 0.5; cursor: not-allowed; }
-.composer-toolbar button.primary  { background: var(--accent, #00bcd4); color: #0a0c10; border-color: transparent; }
-.composer-toolbar button.danger   { background: #b34b4b; color: white; border-color: transparent; }
+.composer-toolbar button.primary  { background: var(--accent); color: var(--bg); border-color: transparent; }
+.composer-toolbar button.danger   { background: var(--danger); color: var(--bg-elev); border-color: transparent; }
 
 .composer-stats {
   display: flex;
   gap: 0.75rem;
   font-size: 0.8rem;
-  color: var(--muted, #aaa);
+  color: var(--fg-muted);
   margin-left: auto;
 }
-.composer-stats .badge { padding: 0.15rem 0.5rem; border-radius: 4px; background: #1f232c; }
-.composer-stats .badge.valid   { color: #4caf50; }
-.composer-stats .badge.invalid { color: #f44336; }
+.composer-stats .badge { padding: 0.15rem 0.5rem; border-radius: var(--radius, 4px); background: var(--bg-card); border: 1px solid var(--border); }
+.composer-stats .badge.valid   { color: var(--success); }
+.composer-stats .badge.invalid { color: var(--danger); }
 
 .composer-empty {
   text-align: center;
-  color: var(--muted, #888);
+  color: var(--fg-muted);
   padding: 3rem 1rem;
 }
 
@@ -66,15 +68,15 @@
 }
 .failure-toggle button {
   padding: 0.1rem 0.5rem;
-  border-radius: 4px;
-  border: 1px solid var(--border, #333);
+  border-radius: var(--radius, 4px);
+  border: 1px solid var(--border);
   background: transparent;
-  color: var(--muted, #aaa);
+  color: var(--fg-muted);
   cursor: pointer;
 }
 .failure-toggle button.active {
-  background: var(--accent, #00bcd4);
-  color: #0a0c10;
+  background: var(--accent);
+  color: var(--bg);
   border-color: transparent;
 }
 
@@ -87,28 +89,31 @@
 .coord-edit input,
 .coord-edit textarea,
 .coord-edit select {
-  background: #0d0f13;
-  color: var(--text, #e0e0e0);
-  border: 1px solid var(--border, #333);
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
   padding: 0.35rem 0.5rem;
-  border-radius: 4px;
-  font-family: inherit;
+  border-radius: var(--radius, 4px);
+  font-family: var(--font-body);
   font-size: 0.85rem;
 }
 .coord-edit textarea { min-height: 6em; resize: vertical; }
-.coord-edit label    { font-size: 0.75rem; color: var(--muted, #aaa); }
+.coord-edit label    { font-size: 0.75rem; color: var(--fg-muted); }
 
+/* JSON preview — monospace code block, subtle tinting for readability. */
 .json-preview {
-  font-family: 'Fira Code', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 0.78rem;
   white-space: pre;
-  background: #0a0c10;
-  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 4px);
   padding: 0.75rem;
   overflow: auto;
   max-height: 100%;
-  color: #d4d4d4;
+  color: var(--fg);
 }
+/* Syntax-highlight tokens keep fixed colors for readability across all themes. */
 .json-preview .json-key    { color: #9cdcfe; }
 .json-preview .json-string { color: #ce9178; }
 .json-preview .json-number { color: #b5cea8; }
@@ -119,7 +124,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  font-family: 'Fira Code', monospace;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
 }
 .event-row {
@@ -127,16 +132,18 @@
   grid-template-columns: 5em 8em 9em 1fr;
   gap: 0.5rem;
   padding: 0.25rem 0.4rem;
-  border-radius: 4px;
-  background: #14171c;
+  border-radius: var(--radius, 4px);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
 }
-.event-row .ev-time  { color: var(--muted, #888); }
-.event-row .ev-agent { color: #9cdcfe; }
-.event-row .ev-type  { font-weight: 600; }
+.event-row .ev-time  { color: var(--fg-muted); }
+.event-row .ev-agent { color: var(--accent-2, #9cdcfe); }
+.event-row .ev-type  { font-weight: 600; color: var(--fg); }
+/* Event-type border accents use fixed semantic colors (same across themes). */
 .event-row.ev-coordinator-start { border-left: 3px solid #2196f3; }
 .event-row.ev-coordinator-end   { border-left: 3px solid #4caf50; }
-.event-row.ev-coordinator-error { border-left: 3px solid #f44336; }
-.event-row.ev-blackboard-write  { border-left: 3px solid #ffc107; }
-.event-row.ev-bus-message       { border-left: 3px solid #9c27b0; }
-.event-row.ev-topology-phase-change { border-left: 3px solid #ff9800; }
-.event-row.ev-progress          { border-left: 3px solid #00bcd4; }
+.event-row.ev-coordinator-error { border-left: 3px solid var(--danger); }
+.event-row.ev-blackboard-write  { border-left: 3px solid var(--warning); }
+.event-row.ev-bus-message       { border-left: 3px solid var(--accent-2, #9c27b0); }
+.event-row.ev-topology-phase-change { border-left: 3px solid var(--accent); }
+.event-row.ev-progress          { border-left: 3px solid var(--success); }
