@@ -1,2 +1,18 @@
-{"ts":"2026-05-06T05:22:50.385Z","block":"T7.1","name":"factory-smoke (13 topologies compile)","ok":false,"detail":"Error: spawnSync npx ENOENT"}
-{"ts":"2026-05-06T05:22:50.390Z","block":"T7.1","name":"nesting-validator-smoke (depth + count limits)","ok":false,"detail":"Error: spawnSync npx ENOENT"}
+{"ts":"2026-05-06T05:36:37.638Z","block":"T7.1","name":"factory-smoke (13 topologies compile)","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:38.730Z","block":"T7.1","name":"nesting-validator-smoke (depth + count limits)","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.858Z","block":"T7.2","name":"preset:code-review-council","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.858Z","block":"T7.2","name":"preset:vue3-mobile-component-builder","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.859Z","block":"T7.2","name":"preset:laravel-php74-endpoint-builder","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.860Z","block":"T7.2","name":"preset:vbnet-karthago-service-builder","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.860Z","block":"T7.2","name":"preset:csharp-sync-worker-builder","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.861Z","block":"T7.2","name":"preset:fullstack-mobile-feature","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.862Z","block":"T7.2","name":"preset:sync-konflikt-strategie","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.862Z","block":"T7.2","name":"preset:bug-triage","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.863Z","block":"T7.2","name":"preset:test-generator","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.863Z","block":"T7.2","name":"preset:deep-dive-debug","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.864Z","block":"T7.2","name":"preset:doc-generator","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:39.865Z","block":"T7.2","name":"preset:php-laravel-upgrade-planner","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:41.051Z","block":"T7.3","name":"flat-config-bc (parses + kind defaulted to agent)","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:42.250Z","block":"T7.4","name":"token-rollup-excludes-rollup-rows (leaf-only sum=150)","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:43.430Z","block":"T7.5","name":"vb-regex-catches-csharp-isms","ok":true,"detail":null}
+{"ts":"2026-05-06T05:36:43.431Z","block":"T7.5","name":"vb-regex-allows-clean-vb","ok":true,"detail":null}
