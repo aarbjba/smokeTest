@@ -1,0 +1,2 @@
+{"ts":"2026-05-06T05:22:50.385Z","block":"T7.1","name":"factory-smoke (13 topologies compile)","ok":false,"detail":"Error: spawnSync npx ENOENT"}
+{"ts":"2026-05-06T05:22:50.390Z","block":"T7.1","name":"nesting-validator-smoke (depth + count limits)","ok":false,"detail":"Error: spawnSync npx ENOENT"}
