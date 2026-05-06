@@ -44,7 +44,8 @@ export const swarmComposerApi = {
     return jsonFetch<{ presets: SwarmPresetRow[] }>(`/swarm/presets${qs ? `?${qs}` : ''}`);
   },
   getPreset(id: string): Promise<SwarmPresetRow> {
-    return jsonFetch<SwarmPresetRow>(`/swarm/presets/${encodeURIComponent(id)}`);
+    return jsonFetch<{ preset: SwarmPresetRow }>(`/swarm/presets/${encodeURIComponent(id)}`)
+      .then(r => r.preset);
   },
   createPreset(preset: SwarmPreset): Promise<{ id: string }> {
     return jsonFetch<{ id: string }>(`/swarm/presets`, {
@@ -60,9 +61,9 @@ export const swarmComposerApi = {
     return jsonFetch<void>(`/swarm/presets/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
   clonePreset(id: string, newId?: string, newName?: string): Promise<SwarmPresetRow> {
-    return jsonFetch<SwarmPresetRow>(`/swarm/presets/${encodeURIComponent(id)}/clone`, {
+    return jsonFetch<{ preset: SwarmPresetRow }>(`/swarm/presets/${encodeURIComponent(id)}/clone`, {
       method: 'POST', body: JSON.stringify({ new_id: newId, new_name: newName }),
-    });
+    }).then(r => r.preset);
   },
   importPreset(json: SwarmPreset, opts: { force_id_suffix?: boolean } = {}): Promise<{ id: string }> {
     const qs = opts.force_id_suffix ? '?force_id_suffix=1' : '';

@@ -25,7 +25,11 @@ const MAX_RUN_EVENTS = 1000;
 const MAX_UNDO_DEPTH = 10;
 
 function deepClone<T>(v: T): T {
-  // toRaw strips Vue Proxy wrappers so structuredClone (and JSON) can handle the value.
+  // null/undefined pass through — JSON.stringify(undefined) returns undefined (not a
+  // string), so JSON.parse would throw. structuredClone handles them fine but can't
+  // clone Vue Proxy objects. Solution: strip the Proxy with toRaw first, then JSON
+  // round-trip. Guard null/undefined explicitly.
+  if (v == null) return v;
   const raw = toRaw(v) as T;
   return JSON.parse(JSON.stringify(raw)) as T;
 }
