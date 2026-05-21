@@ -493,3 +493,94 @@ export interface SubagentTemplate {
   updated_at: string;
   usage_count: number;
 }
+
+// ─── Autonomous agent ─────────────────────────────────────────────────────────
+
+export type TriggerType =
+  | 'github-new-issue'
+  | 'jira-new-issue'
+  | 'email-imap'
+  | 'email-webhook'
+  | 'cron';
+
+export const TRIGGER_TYPE_LABELS: Record<TriggerType, string> = {
+  'github-new-issue': 'GitHub Issue',
+  'jira-new-issue':   'Jira Issue',
+  'email-imap':       'E-Mail (IMAP)',
+  'email-webhook':    'E-Mail (Webhook)',
+  'cron':             'Zeitplan',
+};
+
+export type PendingEventPhase =
+  | 'pending' | 'classifying' | 'classified'
+  | 'dispatching' | 'running' | 'finalizing'
+  | 'done' | 'error' | 'dead';
+
+export const PENDING_PHASE_LABELS: Record<PendingEventPhase, string> = {
+  pending:     'Eingegangen',
+  classifying: 'Klassifiziere',
+  classified:  'Klassifiziert',
+  dispatching: 'Starte Swarm',
+  running:     'Swarm läuft',
+  finalizing:  'Verarbeite Ergebnis',
+  done:        'Fertig',
+  error:       'Fehler (Retry)',
+  dead:        'Aufgegeben',
+};
+
+export interface Classification {
+  category: 'bug' | 'feature_request' | 'damage_report' | 'incident' | 'question' | 'spam' | 'noise' | 'other';
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  urgency:  'low' | 'medium' | 'high';
+  topology_hint?: string;
+  summary:   string;
+  rationale: string;
+}
+
+export type OutputAction =
+  | { type: 'create_todo' }
+  | { type: 'notify_human'; channel: 'web' | 'email' };
+
+export interface TriggerSubscription {
+  id: number;
+  trigger_type: TriggerType;
+  name: string;
+  classifier_id: string;
+  output_actions: OutputAction[];
+  provider_config: Record<string, unknown>;
+  enabled: boolean;
+  next_fire_at: string | null;
+  last_fired_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentRunSummary {
+  id: string;
+  goal: string;
+  status: 'running' | 'done' | 'error' | 'aborted';
+  trigger_type: TriggerType | null;
+  trigger_source_ref: string | null;
+  subscription_id: number | null;
+  classification: Classification | null;
+  topology: string | null;
+  agent_todo_id: number | null;
+  agent_summary: string | null;
+  coordinator_count: number;
+  total_tokens: number;
+  started_at: number;
+  ended_at: number | null;
+  error_message: string | null;
+  phase?: PendingEventPhase;
+  pending_event_id?: number;
+}
+
+export interface AgentNotification {
+  id: number;
+  kind: 'agent.run.done' | 'agent.run.error' | string;
+  title: string;
+  body: string;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
+}

@@ -1,4 +1,4 @@
-import type { Todo, Snippet, Subtask, SubtaskDraft, PomodoroSession, Integration, TodoStatus, Attachment, Recurrence, RecurrenceFrequency, McpServerConfig, RepoMapping, RepoMappingSource, Analysis, QueueItem, SandboxRun, SandboxBackend, CoordinatorTemplate, SubagentTemplate } from './types';
+import type { Todo, Snippet, Subtask, SubtaskDraft, PomodoroSession, Integration, TodoStatus, Attachment, Recurrence, RecurrenceFrequency, McpServerConfig, RepoMapping, RepoMappingSource, Analysis, QueueItem, SandboxRun, SandboxBackend, CoordinatorTemplate, SubagentTemplate, TriggerSubscription, TriggerType, AgentRunSummary, AgentNotification } from './types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(`/api${path}`, {
@@ -445,6 +445,43 @@ export const api = {
         delete: (id: number) => request<void>(`/swarm/templates/subagents/${id}`, { method: 'DELETE' }),
       },
     },
+  },
+  triggers: {
+    list: () => request<{ subscriptions: TriggerSubscription[] }>('/triggers/subscriptions'),
+    create: (data: Partial<TriggerSubscription> & { trigger_type: TriggerType; imap_password?: string; webhook_hmac_secret?: string }) =>
+      request<{ subscription: TriggerSubscription }>('/triggers/subscriptions', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    update: (id: number, data: Partial<TriggerSubscription> & { imap_password?: string; webhook_hmac_secret?: string }) =>
+      request<{ subscription: TriggerSubscription }>(`/triggers/subscriptions/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    remove: (id: number) => request<void>(`/triggers/subscriptions/${id}`, { method: 'DELETE' }),
+    test: (data: { trigger_type?: TriggerType; subscription_id?: number; source_ref?: string; payload: Record<string, unknown> }) =>
+      request<{ pending_event_id: number; subscription_id: number; source_ref: string }>(
+        '/triggers/test',
+        { method: 'POST', body: JSON.stringify(data) },
+      ),
+  },
+  agentRuns: {
+    list: (params: { limit?: number; offset?: number } = {}) => {
+      const sp = new URLSearchParams();
+      if (params.limit  !== undefined) sp.set('limit',  String(params.limit));
+      if (params.offset !== undefined) sp.set('offset', String(params.offset));
+      const qs = sp.toString();
+      return request<{ runs: AgentRunSummary[]; total: number }>(`/agent-runs${qs ? `?${qs}` : ''}`);
+    },
+    get: (id: string) => request<{ run: AgentRunSummary; pending_event: unknown }>(`/agent-runs/${id}`),
+  },
+  notifications: {
+    list: (onlyUnread = false) => {
+      const qs = onlyUnread ? '?unread=1' : '';
+      return request<{ notifications: AgentNotification[]; unread_count: number }>(`/notifications${qs}`);
+    },
+    markRead: (id: number) => request<void>(`/notifications/${id}/read`, { method: 'POST' }),
+    markAllRead: () => request<void>('/notifications/read-all', { method: 'POST' }),
   },
 };
 

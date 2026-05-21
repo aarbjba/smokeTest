@@ -3,35 +3,13 @@ import { existsSync, createReadStream, unlinkSync } from 'node:fs';
 import { basename } from 'node:path';
 import { db as mainDb } from '../db.js';
 import { openRunDb, runDbPath } from '../services/swarm-db.js';
-import { runSwarm, type SwarmEvent } from '../services/swarm-runtime.js';
-import {
-  runSwarmLangGraph,
-  hasSubSwarmAnywhere,
-} from '../services/swarm-runtime-langgraph/index.js';
+import { type SwarmEvent } from '../services/swarm-runtime.js';
 import { getTopologyHandler } from '../services/swarm-topology/index.js';
-import { SwarmConfigSchema, type SwarmConfig } from '../swarm-schemas.js';
+import { dispatchRuntime } from '../services/swarm-dispatch.js';
+import { SwarmConfigSchema } from '../swarm-schemas.js';
 import { z, ZodError } from 'zod';
 
 export const swarmRunsRouter = Router();
-
-/**
- * Pick the runtime for this config.
- *
- * Explicit `runtime` wins. Otherwise a config that nests sub-swarms can only
- * execute on LangGraph, so the dispatcher promotes it automatically; flat
- * configs default to the battle-tested native runner.
- *
- * Returning the function (not just a tag) keeps the call sites symmetric and
- * lets future runtimes plug in by name without touching every dispatch
- * branch.
- */
-type RunSwarmFn = typeof runSwarm;
-function dispatchRuntime(config: SwarmConfig): RunSwarmFn {
-  const useLangGraph =
-    config.runtime === 'langgraph' ||
-    (config.runtime !== 'native' && hasSubSwarmAnywhere(config));
-  return useLangGraph ? runSwarmLangGraph : runSwarm;
-}
 
 // ─── SSE helpers ─────────────────────────────────────────────────────────────
 

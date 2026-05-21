@@ -1,6 +1,7 @@
 import { db } from '../db.js';
 import { syncGithub } from './github.js';
 import { syncJira } from './jira.js';
+import { getGithubNewItemCallback, getJiraNewItemCallback } from './sync-callbacks.js';
 
 type Provider = 'github' | 'jira';
 
@@ -28,15 +29,18 @@ async function runOne(provider: Provider, fn: () => Promise<unknown>): Promise<v
   }
 }
 
+const githubSync = () => syncGithub({ onNewItem: getGithubNewItemCallback() });
+const jiraSync   = () => syncJira  ({ onNewItem: getJiraNewItemCallback()   });
+
 export function startScheduler() {
   // One initial pass ~10s after boot so the user has a fresh view quickly.
   setTimeout(() => {
-    void runOne('github', syncGithub);
-    void runOne('jira', syncJira);
+    void runOne('github', githubSync);
+    void runOne('jira', jiraSync);
   }, 10_000);
 
-  setInterval(() => { void runOne('github', syncGithub); }, INTERVAL_MS);
-  setInterval(() => { void runOne('jira',   syncJira); },   INTERVAL_MS);
+  setInterval(() => { void runOne('github', githubSync); }, INTERVAL_MS);
+  setInterval(() => { void runOne('jira',   jiraSync);   }, INTERVAL_MS);
 
   console.log(`[scheduler] auto-sync enabled (interval: ${INTERVAL_MS / 1000}s)`);
 }

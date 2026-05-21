@@ -39,7 +39,25 @@ async function fetchRepoIssues(token: string, repo: string): Promise<GitHubItem[
   return (await resp.json()) as GitHubItem[];
 }
 
-export async function syncGithub(): Promise<{ imported: number; updated: number; repos: string[] }> {
+export interface GithubNewItem {
+  repo: string;
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  kind: 'issue' | 'pr';
+  source_ref: string;
+}
+
+/**
+ * Optional callback fired for every freshly-imported item (not for updates to
+ * existing todos). The autonomous dispatcher passes one of these to enqueue a
+ * pending_event without re-fetching from GitHub. Synchronous on purpose: the
+ * callback runs inside the import loop and must not block on network I/O.
+ */
+export type OnNewItem = (item: GithubNewItem) => void;
+
+export async function syncGithub(opts: { onNewItem?: OnNewItem } = {}): Promise<{ imported: number; updated: number; repos: string[] }> {
   const row = db.prepare(`SELECT * FROM integrations WHERE provider = 'github'`).get() as IntegrationRow | undefined;
   if (!row || !row.token_enc || !row.token_iv || !row.token_tag) {
     throw Object.assign(new Error('GitHub token not configured'), { status: 400 });
@@ -91,7 +109,19 @@ export async function syncGithub(): Promise<{ imported: number; updated: number;
         working_directory: workingDirectory,
       };
       if (existing) { updateExisting.run(params); updated++; }
-      else { insertNew.run(params); imported++; }
+      else {
+        insertNew.run(params);
+        imported++;
+        opts.onNewItem?.({
+          repo,
+          number: item.number,
+          title: item.title,
+          body: item.body ?? '',
+          url: item.html_url,
+          kind,
+          source_ref: sourceRef,
+        });
+      }
     }
   }
 

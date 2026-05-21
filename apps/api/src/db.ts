@@ -204,6 +204,64 @@ export function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_swarm_presets_category ON swarm_presets(category);
     CREATE INDEX IF NOT EXISTS idx_swarm_presets_builtin  ON swarm_presets(is_builtin);
+
+    -- ── Autonomous-agent layer ────────────────────────────────────────────────
+    -- trigger_subscriptions: each row describes one source the dispatcher
+    -- polls (cron, IMAP) or accepts callbacks from (github sync, webhook).
+    -- provider_config carries source-specific creds (IMAP creds encrypted via
+    -- crypto.ts) and filter rules. output_actions is a JSON array of
+    -- {type:'create_todo'|'notify_human', ...}.
+    CREATE TABLE IF NOT EXISTS trigger_subscriptions (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      trigger_type    TEXT    NOT NULL,
+      name            TEXT    NOT NULL DEFAULT '',
+      classifier_id   TEXT    NOT NULL DEFAULT 'default',
+      output_actions  TEXT    NOT NULL DEFAULT '[]',
+      provider_config TEXT    NOT NULL DEFAULT '{}',
+      enabled         INTEGER NOT NULL DEFAULT 1,
+      next_fire_at    TEXT,
+      last_fired_at   TEXT,
+      created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_sub_enabled ON trigger_subscriptions(enabled, trigger_type);
+
+    -- pending_events: durable queue. The phase column is the FSM lock — a row
+    -- is owned by whichever worker last updated it. UNIQUE(subscription_id,
+    -- source_ref) gives idempotency: re-fired events for the same source_ref
+    -- are rejected. On a crash mid-phase the row stays at its current phase
+    -- and the next dispatcher tick resumes from there.
+    CREATE TABLE IF NOT EXISTS pending_events (
+      id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+      subscription_id     INTEGER NOT NULL REFERENCES trigger_subscriptions(id) ON DELETE CASCADE,
+      trigger_type        TEXT    NOT NULL,
+      source_ref          TEXT    NOT NULL,
+      payload             TEXT    NOT NULL,
+      phase               TEXT    NOT NULL DEFAULT 'pending'
+                           CHECK(phase IN ('pending','classifying','classified','dispatching','running','finalizing','done','error','dead')),
+      classification_json TEXT,
+      proposed_config     TEXT,
+      swarm_run_id        TEXT    REFERENCES swarm_runs(id) ON DELETE SET NULL,
+      attempts            INTEGER NOT NULL DEFAULT 0,
+      last_error          TEXT,
+      next_fire_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+      created_at          TEXT    NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(subscription_id, source_ref)
+    );
+    CREATE INDEX IF NOT EXISTS idx_pending_next ON pending_events(phase, next_fire_at);
+
+    -- notifications: server-side feed surfaced by the useAgentNotifications
+    -- composable. Distinct from the client-only due-date notifications.
+    CREATE TABLE IF NOT EXISTS notifications (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind         TEXT    NOT NULL,
+      title        TEXT    NOT NULL,
+      body         TEXT    NOT NULL DEFAULT '',
+      link         TEXT,
+      read_at      TEXT,
+      created_at   TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(read_at, id DESC);
   `);
 
   // Lightweight migration: add columns that were added after the initial release.
@@ -277,6 +335,21 @@ export function initDb() {
   // a schema rebuild.
   addColumnIfMissing('todos', 'sandbox_backend', 'TEXT');
   db.exec(`CREATE INDEX IF NOT EXISTS idx_todos_sandbox_status ON todos(sandbox_status)`);
+  // Autonomous-agent link: when a swarm run produced this todo, its runId
+  // lives here. We deliberately keep `source='local'` for these rows so the
+  // existing `todos.source` CHECK doesn't need rebuilding. The board joins
+  // back to swarm_runs via this column to surface an "from agent" badge.
+  addColumnIfMissing('todos', 'agent_run_id', 'TEXT');
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_todos_agent_run ON todos(agent_run_id)`);
+  // Trigger metadata on swarm_runs so an autonomous run is a swarm run
+  // tagged with its source. NULL trigger_type means "manual / not autonomous".
+  addColumnIfMissing('swarm_runs', 'trigger_type', 'TEXT');
+  addColumnIfMissing('swarm_runs', 'trigger_source_ref', 'TEXT');
+  addColumnIfMissing('swarm_runs', 'subscription_id', 'INTEGER');
+  addColumnIfMissing('swarm_runs', 'classification_json', 'TEXT');
+  addColumnIfMissing('swarm_runs', 'agent_summary', 'TEXT');
+  addColumnIfMissing('swarm_runs', 'agent_todo_id', 'INTEGER');
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_swarm_runs_trigger ON swarm_runs(trigger_type, started_at DESC)`);
   // Sandbox default settings. Stored as JSON (parsed via JSON.parse throughout
   // — see claude-sessions.ts:296) so numbers stay numbers and strings keep
   // their quotes. INSERT OR IGNORE so user edits survive restart.

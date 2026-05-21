@@ -53,7 +53,22 @@ function mapPriority(name: string | undefined): number {
   }
 }
 
-export async function syncJira(): Promise<{ imported: number; updated: number; total: number; pages: number }> {
+export interface JiraNewItem {
+  key: string;
+  title: string;
+  body: string;
+  url: string;
+  source_ref: string;
+}
+
+/**
+ * Optional callback fired for every freshly-imported issue (not for updates).
+ * Used by the autonomous dispatcher to enqueue a pending_event without
+ * re-fetching from Jira.
+ */
+export type OnNewItem = (item: JiraNewItem) => void;
+
+export async function syncJira(opts: { onNewItem?: OnNewItem } = {}): Promise<{ imported: number; updated: number; total: number; pages: number }> {
   const row = db.prepare(`SELECT * FROM integrations WHERE provider = 'jira'`).get() as IntegrationRow | undefined;
   if (!row || !row.token_enc || !row.token_iv || !row.token_tag) {
     throw Object.assign(new Error('Jira token not configured'), { status: 400 });
@@ -140,7 +155,17 @@ export async function syncJira(): Promise<{ imported: number; updated: number; t
         working_directory: workingDirectory,
       };
       if (existing) { updateExisting.run(params); updated++; }
-      else { insertNew.run(params); imported++; }
+      else {
+        insertNew.run(params);
+        imported++;
+        opts.onNewItem?.({
+          key: issue.key,
+          title: issue.fields.summary,
+          body: stripAdf(issue.fields.description),
+          url: `${baseUrl}/browse/${issue.key}`,
+          source_ref: issue.key,
+        });
+      }
       total++;
     }
     pages++;
