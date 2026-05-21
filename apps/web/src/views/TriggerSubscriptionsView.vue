@@ -116,13 +116,21 @@ async function save() {
   if (e.output_create_todo) output_actions.push({ type: 'create_todo' });
   if (e.output_notify_human) output_actions.push({ type: 'notify_human', channel: e.notify_channel });
 
+  const cleanedProvider: Record<string, unknown> = { ...e.provider_config };
+  for (const key of ['repos_allowlist', 'projects_allowlist'] as const) {
+    const v = cleanedProvider[key];
+    if (Array.isArray(v)) {
+      cleanedProvider[key] = (v as string[]).map(s => s.trim()).filter(Boolean);
+    }
+  }
+
   const payload = {
     trigger_type: e.trigger_type,
     name: e.name,
     classifier_id: e.classifier_id,
     enabled: e.enabled,
     output_actions,
-    provider_config: e.provider_config,
+    provider_config: cleanedProvider,
     ...(e.imap_password ? { imap_password: e.imap_password } : {}),
     ...(e.webhook_hmac_secret ? { webhook_hmac_secret: e.webhook_hmac_secret } : {}),
   };
@@ -314,7 +322,7 @@ const isJira     = computed(() => editing.value?.trigger_type === 'jira-new-issu
             </p>
             <textarea
               :value="(editing.provider_config.repos_allowlist as string[] | undefined)?.join('\n') ?? ''"
-              @input="editing.provider_config.repos_allowlist = ($event.target as HTMLTextAreaElement).value.split('\n').map(s => s.trim()).filter(Boolean)"
+              @input="editing.provider_config.repos_allowlist = ($event.target as HTMLTextAreaElement).value.split('\n')"
               rows="3"
             />
           </template>
@@ -325,7 +333,7 @@ const isJira     = computed(() => editing.value?.trigger_type === 'jira-new-issu
             </p>
             <textarea
               :value="(editing.provider_config.projects_allowlist as string[] | undefined)?.join('\n') ?? ''"
-              @input="editing.provider_config.projects_allowlist = ($event.target as HTMLTextAreaElement).value.split('\n').map(s => s.trim()).filter(Boolean)"
+              @input="editing.provider_config.projects_allowlist = ($event.target as HTMLTextAreaElement).value.split('\n')"
               rows="3"
             />
           </template>
