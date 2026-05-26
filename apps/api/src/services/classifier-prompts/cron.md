@@ -8,7 +8,7 @@ Your output must be a single JSON object with EXACTLY these keys:
 
 ```
 {
-  "category":      one of: "bug" | "feature_request" | "damage_report" | "incident" | "question" | "spam" | "noise" | "other",
+  "category":      one of: "bug" | "feature_request" | "bug" | "incident" | "question" | "spam" | "noise" | "other",
   "severity":      one of: "low" | "medium" | "high" | "critical",
   "urgency":       one of: "low" | "medium" | "high",
   "topology_hint": OPTIONAL, one of: "concurrent" | "debate-with-judge" | "mixture-of-agents" | "majority-voting" | "sequential" | "hierarchical" | "planner-worker" | "round-robin" | "council-as-judge" | "groupchat" | "heavy-swarm" | "agent-rearrange" | "graph-workflow",
