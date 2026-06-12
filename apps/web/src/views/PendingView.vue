@@ -77,7 +77,7 @@ function countOpenQuestions(todo: Todo): number {
 
 async function moveBack(id: number) {
   try {
-    await todosStore.update(id, { status: 'todo' });
+    await todosStore.update(id, { status: 'backlog' });
     // Todo is no longer pending — let the computed filter drop it automatically,
     // and clean up the cached subtasks.
     delete subtasksByTodo.value[id];

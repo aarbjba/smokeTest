@@ -12,3 +12,24 @@ data/
 
 # Private local MCP config (per-install, may contain machine-specific paths).
 .mcp.json
+
+/.claude/worktrees/agent-a035f23ae64bfb33b
+/.claude/worktrees/agent-a063dbfcf4cc1fd19
+/.claude/worktrees/agent-a176b027e39d76c28
+/.claude/worktrees/agent-a1c9e28a4100d84ce
+/.claude/worktrees/agent-a2996495fc6e5d5bd
+/.claude/worktrees/agent-a2d5c027effd0f5bb
+/.claude/worktrees/agent-a49c6786c91ede945
+/.claude/worktrees/agent-a4e2b93b006fbbf08
+/.claude/worktrees/agent-a50e8784e78ae7c16
+/.claude/worktrees/agent-a8a43a60a14968dab
+/.claude/worktrees/agent-a916aa77c2f6d7329
+/.claude/worktrees/agent-a94d585b44b0792d5
+/.claude/worktrees/agent-a9c3ca39f3bbe7fe5
+/.claude/worktrees/agent-a9c8874aa8a5a929e
+/.claude/worktrees/agent-aa66916dd01e83cea
+/.claude/worktrees/agent-ab0c55f82d041b87b
+/.claude/worktrees/agent-ab91860057a3d0df6
+/.claude/worktrees/agent-ac0c843d94be66649
+/.claude/worktrees/agent-aca5e824e39d16f91
+/.claude/worktrees/agent-ad0fd643a774966ee

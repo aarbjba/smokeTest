@@ -6,7 +6,7 @@ export const standupRouter = Router();
 type TodoStandupRow = {
   id: number;
   title: string;
-  status: 'todo' | 'in_progress' | 'test' | 'done' | 'pending';
+  status: 'backlog' | 'selected' | 'in_progress' | 'implemented' | 'test' | 'done' | 'pending';
   tags: string;
   updated_at: string;
 };
@@ -14,7 +14,7 @@ type TodoStandupRow = {
 export interface StandupItem {
   id: number;
   title: string;
-  status: 'todo' | 'in_progress' | 'test' | 'done' | 'pending';
+  status: 'backlog' | 'selected' | 'in_progress' | 'implemented' | 'test' | 'done' | 'pending';
   tags: string[];
 }
 
@@ -75,12 +75,12 @@ standupRouter.get('/', (_req: Request, res: Response) => {
     )
     .all() as TodoStandupRow[];
 
-  // Today: everything currently in progress or in test.
+  // Today: everything actively being worked (In Arbeit / Umgesetzt / Test).
   const todayRows = db
     .prepare(
       `SELECT id, title, status, tags, updated_at
          FROM todos
-        WHERE status IN ('in_progress','test')
+        WHERE status IN ('in_progress','implemented','test')
           AND deleted_at IS NULL
         ORDER BY priority ASC, updated_at DESC`,
     )

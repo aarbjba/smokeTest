@@ -49,7 +49,7 @@ server.tool(
   'list_todos',
   'List active (non-trashed) todos from the werkbank. Optionally filter by status or search query.',
   {
-    status: z.enum(['todo', 'in_progress', 'test', 'done', 'pending']).optional()
+    status: z.enum(['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done', 'pending']).optional()
       .describe('Only return todos in this status. Omit for all statuses. "pending" = waiting for info collection (Pendliste).'),
     search: z.string().optional()
       .describe('Case-insensitive substring match against title and description.'),
@@ -88,7 +88,7 @@ server.tool(
   {
     title: z.string().min(1).max(500),
     description: z.string().max(10_000).optional(),
-    status: z.enum(['todo', 'in_progress', 'test', 'done', 'pending']).optional()
+    status: z.enum(['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done', 'pending']).optional()
       .describe('"pending" parks the todo in the Pendliste (info-gathering, hidden from the board).'),
     priority: z.number().int().min(1).max(4).optional()
       .describe('1=urgent, 2=normal (default), 3=low, 4=someday.'),
@@ -119,7 +119,7 @@ server.tool(
     const body = {
       title: args.title,
       description: args.description ?? '',
-      status: args.status ?? 'todo',
+      status: args.status ?? 'backlog',
       priority: args.priority ?? 2,
       tags: args.tags ?? [],
       due_date: due,
@@ -160,7 +160,7 @@ server.tool(
     id: z.number().int().positive(),
     title: z.string().min(1).max(500).optional(),
     description: z.string().max(10_000).optional(),
-    status: z.enum(['todo', 'in_progress', 'test', 'done', 'pending']).optional()
+    status: z.enum(['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done', 'pending']).optional()
       .describe('"pending" parks the todo in the Pendliste until info gathering completes.'),
     priority: z.number().int().min(1).max(4).optional(),
     tags: z.array(z.string().max(50)).optional(),
@@ -276,7 +276,7 @@ server.tool(
   {
     id: z.number().int().positive(),
     summary: z.string().min(1).max(20_000).describe('Short summary of what you did, what changed, what remains open.'),
-    next_status: z.enum(['todo', 'in_progress', 'test', 'done', 'pending']).optional()
+    next_status: z.enum(['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done', 'pending']).optional()
       .describe('Target status after summarizing. Defaults to "test" (user reviews before closing). Use "pending" when the todo still needs info and should sit in the Pendliste.'),
   },
   async ({ id, summary, next_status }) => {

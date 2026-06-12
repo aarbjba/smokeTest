@@ -130,7 +130,9 @@ main.content {
 /* Board */
 .board {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* One row: as many equal columns as are currently visible (set inline via
+     --board-cols by BoardView). Falls back to 6 if the variable is missing. */
+  grid-template-columns: repeat(var(--board-cols, 6), minmax(0, 1fr));
   gap: 1rem;
   flex: 1;
   min-height: 0;

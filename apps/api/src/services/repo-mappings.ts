@@ -24,6 +24,16 @@ export function resolveLocalPath(source: RepoMappingSource, key: string): string
 }
 
 /**
+ * The catch-all Jira working directory: the local_path of the wildcard mapping
+ * `(jira, '*')`. Acts as the default for any Jira ticket whose project key has
+ * no specific mapping — the user keeps all projects under one parent dir, so the
+ * agent can start there and reach every project. Null if no wildcard is set.
+ */
+export function resolveJiraDefaultPath(): string | null {
+  return resolveLocalPath('jira', '*');
+}
+
+/**
  * Extract the Jira project key prefix from an issue key. `AAR-1163` → `AAR`.
  * Returns null if the input doesn't look like a `KEY-NUMBER` pair.
  */
@@ -102,6 +112,8 @@ function resolveFromTodoRow(row: {
     } catch {
       /* ignore malformed tags */
     }
+    // Last resort: the wildcard Jira default (parent dir holding all projects).
+    return resolveJiraDefaultPath();
   }
   return null;
 }

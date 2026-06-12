@@ -1,6 +1,7 @@
 import { db } from '../db.js';
 import { decryptToken } from '../crypto.js';
-import { jiraProjectKeyFor, resolveLocalPath } from './repo-mappings.js';
+import { jiraProjectKeyFor, resolveLocalPath, resolveJiraDefaultPath } from './repo-mappings.js';
+import { localStatusForJira } from './jira-status.js';
 
 type IntegrationRow = {
   token_enc: string | null;
@@ -36,12 +37,6 @@ function stripAdf(desc: unknown): string {
   return parts.join(' ').slice(0, 2000);
 }
 
-function mapStatus(category: string | undefined): 'todo' | 'in_progress' | 'done' {
-  if (category === 'done') return 'done';
-  if (category === 'indeterminate') return 'in_progress';
-  return 'todo';
-}
-
 function mapPriority(name: string | undefined): number {
   switch ((name ?? '').toLowerCase()) {
     case 'highest': return 1;
@@ -53,7 +48,22 @@ function mapPriority(name: string | undefined): number {
   }
 }
 
-export async function syncJira(): Promise<{ imported: number; updated: number; total: number; pages: number }> {
+export interface JiraNewItem {
+  key: string;
+  title: string;
+  body: string;
+  url: string;
+  source_ref: string;
+}
+
+/**
+ * Optional callback fired for every freshly-imported issue (not for updates).
+ * Used by the autonomous dispatcher to enqueue a pending_event without
+ * re-fetching from Jira.
+ */
+export type OnNewItem = (item: JiraNewItem) => void;
+
+export async function syncJira(opts: { onNewItem?: OnNewItem } = {}): Promise<{ imported: number; updated: number; total: number; pages: number }> {
   const row = db.prepare(`SELECT * FROM integrations WHERE provider = 'jira'`).get() as IntegrationRow | undefined;
   if (!row || !row.token_enc || !row.token_iv || !row.token_tag) {
     throw Object.assign(new Error('Jira token not configured'), { status: 400 });
@@ -68,19 +78,23 @@ export async function syncJira(): Promise<{ imported: number; updated: number; t
   const baseUrl = config.baseUrl.replace(/\/$/, '');
 
   const insertNew = db.prepare(`
-    INSERT INTO todos (title, description, status, priority, tags, source, source_ref, source_url, position, working_directory)
-    VALUES (@title, @description, @status, @priority, @tags, 'jira', @source_ref, @source_url,
+    INSERT INTO todos (title, description, status, source_status, priority, tags, source, source_ref, source_url, position, working_directory)
+    VALUES (@title, @description, @status, @source_status, @priority, @tags, 'jira', @source_ref, @source_url,
             (SELECT COALESCE(MAX(position), -1) + 1 FROM todos WHERE status = @status),
             @working_directory)
   `);
-  // Intentionally do NOT touch status on update: the user may have manually moved
-  // the card (e.g. to Prüfstand) and we don't want to overwrite that.
-  // Priority also stays — changing it would silently re-sort cards the user pinned.
+  // Jira is the source of truth for status — mirror it on every sync so the board
+  // reflects the real workflow state (a card closed in Jira moves to Geschlossen
+  // here automatically). The trade-off is that a manual local move on a jira card
+  // is overwritten on the next sync; that's the intended "mirror" behaviour.
+  // Priority stays — changing it would silently re-sort cards the user pinned.
   // working_directory: preserve user override, fill in only if still empty.
   const updateExisting = db.prepare(`
     UPDATE todos SET
       title = @title,
       description = @description,
+      status = CASE WHEN status = 'pending' THEN status ELSE @status END,
+      source_status = @source_status,
       tags = @tags,
       source_url = @source_url,
       working_directory = COALESCE(NULLIF(working_directory, ''), @working_directory),
@@ -129,10 +143,13 @@ export async function syncJira(): Promise<{ imported: number; updated: number; t
           }
         }
       }
+      // Last resort: the wildcard Jira default (parent dir holding all projects).
+      if (!workingDirectory) workingDirectory = resolveJiraDefaultPath();
       const params = {
         title: `[${issue.key}] ${issue.fields.summary}`,
         description: stripAdf(issue.fields.description),
-        status: mapStatus(issue.fields.status?.statusCategory?.key),
+        status: localStatusForJira(issue.fields.status?.name, issue.fields.status?.statusCategory?.key),
+        source_status: issue.fields.status?.name ?? null,
         priority: mapPriority(issue.fields.priority?.name),
         tags: JSON.stringify(tags),
         source_ref: issue.key,
@@ -140,7 +157,17 @@ export async function syncJira(): Promise<{ imported: number; updated: number; t
         working_directory: workingDirectory,
       };
       if (existing) { updateExisting.run(params); updated++; }
-      else { insertNew.run(params); imported++; }
+      else {
+        insertNew.run(params);
+        imported++;
+        opts.onNewItem?.({
+          key: issue.key,
+          title: issue.fields.summary,
+          body: stripAdf(issue.fields.description),
+          url: `${baseUrl}/browse/${issue.key}`,
+          source_ref: issue.key,
+        });
+      }
       total++;
     }
     pages++;

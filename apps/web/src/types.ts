@@ -1,4 +1,7 @@
-export type TodoStatus = 'todo' | 'in_progress' | 'test' | 'done' | 'pending';
+// Mirrors the AAR Jira workflow 1:1. Board columns appear in this order (see
+// BOARD_STATUSES); `pending` is the off-board Pendliste state. Source of truth
+// on the backend is apps/api/src/services/jira-status.ts — keep in sync.
+export type TodoStatus = 'backlog' | 'selected' | 'in_progress' | 'implemented' | 'test' | 'done' | 'pending';
 export type TodoSource = 'local' | 'github' | 'jira';
 export type TaskType = 'feature' | 'bug' | 'chore' | 'customer' | 'research' | 'other';
 export type TaskTypeFilter = 'all' | TaskType;
@@ -14,6 +17,8 @@ export interface Todo {
   source: TodoSource;
   source_ref: string | null;
   source_url: string | null;
+  // Real remote workflow status name (e.g. Jira "Umgesetzt"). NULL for local todos.
+  source_status?: string | null;
   created_at: string;
   updated_at: string;
   last_writeback_error: string | null;
@@ -244,25 +249,31 @@ export const FREQUENCY_LABELS: Record<RecurrenceFrequency, string> = {
   monthly: 'Monatlich',
 };
 
+// Labels mirror the Jira workflow status names (German) so the board reads the
+// same as Jira. `pending` keeps its local Pendliste label.
 export const STATUS_LABELS: Record<TodoStatus, string> = {
-  todo: 'Werkbank',
-  in_progress: 'Unter Hammer',
-  test: 'Prüfstand',
-  done: 'Ablage',
+  backlog: 'Backlog',
+  selected: 'Zur Entwicklung ausgewählt',
+  in_progress: 'In Arbeit',
+  implemented: 'Umgesetzt',
+  test: 'Test',
+  done: 'Geschlossen',
   pending: 'Pendliste',
 };
 
 export const STATUS_ICONS: Record<TodoStatus, string> = {
-  todo: '🔧',
+  backlog: '📋',
+  selected: '🎯',
   in_progress: '🔨',
+  implemented: '🛠️',
   test: '🧪',
   done: '✅',
   pending: '📥',
 };
 
-// Statuses that appear as board columns. `pending` is intentionally excluded —
-// Pendliste-todos live in /pending, not the board.
-export const BOARD_STATUSES: TodoStatus[] = ['todo', 'in_progress', 'test', 'done'];
+// Statuses that appear as board columns, in workflow order. `pending` is
+// intentionally excluded — Pendliste-todos live in /pending, not the board.
+export const BOARD_STATUSES: TodoStatus[] = ['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done'];
 
 export const PRIORITY_LABELS: Record<number, string> = {
   1: 'Dringend',
@@ -492,4 +503,95 @@ export interface SubagentTemplate {
   created_at: string;
   updated_at: string;
   usage_count: number;
+}
+
+// ─── Autonomous agent ─────────────────────────────────────────────────────────
+
+export type TriggerType =
+  | 'github-new-issue'
+  | 'jira-new-issue'
+  | 'email-imap'
+  | 'email-webhook'
+  | 'cron';
+
+export const TRIGGER_TYPE_LABELS: Record<TriggerType, string> = {
+  'github-new-issue': 'GitHub Issue',
+  'jira-new-issue':   'Jira Issue',
+  'email-imap':       'E-Mail (IMAP)',
+  'email-webhook':    'E-Mail (Webhook)',
+  'cron':             'Zeitplan',
+};
+
+export type PendingEventPhase =
+  | 'pending' | 'classifying' | 'classified'
+  | 'dispatching' | 'running' | 'finalizing'
+  | 'done' | 'error' | 'dead';
+
+export const PENDING_PHASE_LABELS: Record<PendingEventPhase, string> = {
+  pending:     'Eingegangen',
+  classifying: 'Klassifiziere',
+  classified:  'Klassifiziert',
+  dispatching: 'Starte Swarm',
+  running:     'Swarm läuft',
+  finalizing:  'Verarbeite Ergebnis',
+  done:        'Fertig',
+  error:       'Fehler (Retry)',
+  dead:        'Aufgegeben',
+};
+
+export interface Classification {
+  category: 'bug' | 'feature_request' | 'damage_report' | 'incident' | 'question' | 'spam' | 'noise' | 'other';
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  urgency:  'low' | 'medium' | 'high';
+  topology_hint?: string;
+  summary:   string;
+  rationale: string;
+}
+
+export type OutputAction =
+  | { type: 'create_todo' }
+  | { type: 'notify_human'; channel: 'web' | 'email' };
+
+export interface TriggerSubscription {
+  id: number;
+  trigger_type: TriggerType;
+  name: string;
+  classifier_id: string;
+  output_actions: OutputAction[];
+  provider_config: Record<string, unknown>;
+  enabled: boolean;
+  next_fire_at: string | null;
+  last_fired_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentRunSummary {
+  id: string;
+  goal: string;
+  status: 'running' | 'done' | 'error' | 'aborted';
+  trigger_type: TriggerType | null;
+  trigger_source_ref: string | null;
+  subscription_id: number | null;
+  classification: Classification | null;
+  topology: string | null;
+  agent_todo_id: number | null;
+  agent_summary: string | null;
+  coordinator_count: number;
+  total_tokens: number;
+  started_at: number;
+  ended_at: number | null;
+  error_message: string | null;
+  phase?: PendingEventPhase;
+  pending_event_id?: number;
+}
+
+export interface AgentNotification {
+  id: number;
+  kind: 'agent.run.done' | 'agent.run.error' | string;
+  title: string;
+  body: string;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
 }

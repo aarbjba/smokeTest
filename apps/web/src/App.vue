@@ -9,6 +9,7 @@ import { usePomodoroStore } from './stores/pomodoro';
 import { useUndoStore } from './stores/undo';
 import { useAgentSessionsStore } from './stores/agentSessions';
 import { useDueNotifications } from './composables/useDueNotifications';
+import { useAgentNotifications } from './composables/useAgentNotifications';
 
 const pomodoro = usePomodoroStore();
 const undoStore = useUndoStore();
@@ -19,6 +20,10 @@ const agentSessions = useAgentSessionsStore();
 // (must be user-initiated); see command-palette action "Benachrichtigungen
 // aktivieren" for the permission prompt path.
 useDueNotifications();
+
+// Server-side agent-result notifications — polls /api/notifications every 60s.
+// Same permission gate as useDueNotifications.
+useAgentNotifications();
 
 // Command Palette (Ctrl+K / Cmd+K) global state.
 const paletteOpen = ref(false);
@@ -94,6 +99,7 @@ onUnmounted(() => {
         <RouterLink to="/swarm">⚡ Swarm</RouterLink>
         <RouterLink to="/swarm/topologies">🧪 Topologien</RouterLink>
         <RouterLink to="/swarm/composer">🪄 Composer</RouterLink>
+        <RouterLink to="/agent-runs">🤖 Agent-Läufe</RouterLink>
         <RouterLink to="/papierkorb">🗑 Papierkorb</RouterLink>
         <RouterLink to="/settings">Einstellungen</RouterLink>
       </nav>

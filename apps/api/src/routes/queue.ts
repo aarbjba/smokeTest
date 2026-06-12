@@ -94,8 +94,8 @@ queueRouter.post('/:todoId', (req, res) => {
   ).get(todoId) as { id: number; status: string; deleted_at: string | null; queue_position: number | null } | undefined;
   if (!existing) return res.status(404).json({ error: 'Not found' });
   if (existing.deleted_at) return res.status(400).json({ error: 'Todo is in Papierkorb' });
-  if (existing.status !== 'todo') {
-    return res.status(400).json({ error: 'Only todos in status "todo" can be queued' });
+  if (existing.status !== 'backlog') {
+    return res.status(400).json({ error: 'Only todos in status "backlog" can be queued' });
   }
 
   const data = EnqueueSchema.parse(req.body ?? {});

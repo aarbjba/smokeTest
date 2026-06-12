@@ -60,7 +60,7 @@ function emptyTodoDraft(): Todo {
     id: 0,
     title: '',
     description: '',
-    status: 'todo',
+    status: 'backlog',
     priority: 2,
     tags: [],
     due_date: null,
@@ -94,7 +94,7 @@ const queuedItem = computed(() =>
 );
 const isQueued = computed(() => !!queuedItem.value);
 const canEnqueue = computed(
-  () => !!todo.value && todo.value.status === 'todo' && !isQueued.value,
+  () => !!todo.value && todo.value.status === 'backlog' && !isQueued.value,
 );
 // Lock edits once work has actually started (agent session live AND status
 // already in_progress). Per the user's spec: editable while queued, read-only
@@ -149,7 +149,7 @@ async function deleteAnalysis(id: number) {
   }
 }
 
-const statuses: TodoStatus[] = ['todo', 'in_progress', 'test', 'done', 'pending'];
+const statuses: TodoStatus[] = ['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done', 'pending'];
 const todoId = computed(() => Number(props.id));
 
 // Description preview: render markdown, then linkify any stack-trace paths.

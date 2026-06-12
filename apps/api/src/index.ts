@@ -33,9 +33,13 @@ import { swarmArchitectRouter } from './routes/swarm-architect.js';
 import { swarmTemplatesRouter } from './routes/swarm-templates.js';
 import { swarmTopologyRouter } from './routes/swarm-topology.js';
 import { swarmPresetsRouter } from './routes/swarm-presets.js';
+import { triggersRouter } from './routes/triggers.js';
+import { agentRunsRouter } from './routes/agent-runs.js';
+import { notificationsRouter } from './routes/notifications.js';
 import { startScheduler } from './services/scheduler.js';
 import { startRecurrenceScheduler } from './services/recurrence-generator.js';
 import { startQueueRunner } from './services/queue-runner.js';
+import { startAutonomousDispatcher } from './services/autonomous-dispatcher.js';
 import { sweepOrphans } from './services/sandbox-runner.js';
 
 const app = express();
@@ -75,6 +79,9 @@ app.use('/api/swarm', swarmArchitectRouter);
 app.use('/api/swarm/templates', swarmTemplatesRouter);
 app.use('/api/swarm', swarmTopologyRouter);
 app.use('/api/swarm', swarmPresetsRouter);
+app.use('/api/triggers', triggersRouter);
+app.use('/api/agent-runs', agentRunsRouter);
+app.use('/api/notifications', notificationsRouter);
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof ZodError) {
@@ -91,6 +98,7 @@ app.listen(PORT, () => {
   startScheduler();
   startRecurrenceScheduler();
   startQueueRunner();
+  startAutonomousDispatcher();
   // Clean up orphan sandbox containers left behind by a crash / kill -9.
   // Non-blocking and non-fatal — the docker context may be unreachable on boot.
   sweepOrphans().catch(() => {});

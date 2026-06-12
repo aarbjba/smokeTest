@@ -44,7 +44,7 @@ swarmArchitectRouter.post('/architect/start', (req, res) => {
 
   // Create a temporary todo for the architect session, with architect MCP servers
   const result = mainDb.prepare(
-    `INSERT INTO todos (title, description, status, source, mcp_servers) VALUES (?, ?, 'todo', 'local', ?)`
+    `INSERT INTO todos (title, description, status, source, mcp_servers) VALUES (?, ?, 'backlog', 'local', ?)`
   ).run(
     `Swarm Architect Session`,
     goal ? `Ziel: ${goal}` : 'Interaktive Swarm-Konfiguration',

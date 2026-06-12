@@ -1,5 +1,6 @@
 import { db } from '../db.js';
 import { decryptToken } from '../crypto.js';
+import { type LocalStatus, jiraStatusNameFor, BOARD_STATUSES, boardIndexForJiraName } from './jira-status.js';
 
 type IntegrationRow = {
   token_enc: string | null;
@@ -8,7 +9,7 @@ type IntegrationRow = {
   config: string;
 };
 
-export type LocalStatus = 'todo' | 'in_progress' | 'test' | 'done' | 'pending';
+export type { LocalStatus };
 
 export type TodoForWriteback = {
   id: number;
@@ -17,17 +18,6 @@ export type TodoForWriteback = {
   status: LocalStatus;
   oldStatus?: LocalStatus;
 };
-
-/**
- * Map our local 4-value status to Jira's 3 status categories.
- * 'test' is a local-only concept that lives in Jira's 'indeterminate' bucket
- * alongside 'in_progress'.
- */
-function toJiraCategory(s: LocalStatus): 'new' | 'indeterminate' | 'done' {
-  if (s === 'done') return 'done';
-  if (s === 'in_progress' || s === 'test') return 'indeterminate';
-  return 'new';
-}
 
 /**
  * Map local status to GitHub's binary issue state.
@@ -89,40 +79,99 @@ export async function writebackGithubStatus(todo: TodoForWriteback): Promise<voi
 type JiraTransition = {
   id: string;
   name: string;
-  to?: { statusCategory?: { key: string } };
+  to?: { id?: string; name?: string; statusCategory?: { key: string } };
 };
+
+/**
+ * Pick the transition that advances the issue one step toward `targetName`
+ * along the board's status order. A transition that lands directly on the
+ * target wins outright (covers single-hop moves and any shortcut Jira allows).
+ * Otherwise we step monotonically in the target's direction without crossing
+ * it — forward takes the furthest status that doesn't pass the goal, backward
+ * the nearest — so a multi-hop move never overshoots (e.g. Backlog → Test won't
+ * jump to "Geschlossen" just because that's also reachable from Backlog).
+ * Returns null when no transition makes progress toward the target.
+ */
+function chooseTransition(
+  transitions: JiraTransition[],
+  currentName: string,
+  targetName: string,
+): JiraTransition | null {
+  const direct = transitions.find((t) => t.to?.name?.toLowerCase() === targetName.toLowerCase());
+  if (direct) return direct;
+
+  const targetIdx = boardIndexForJiraName(targetName);
+  const currentIdx = boardIndexForJiraName(currentName);
+  if (targetIdx < 0 || currentIdx < 0) return null;
+  const forward = targetIdx > currentIdx;
+
+  let best: JiraTransition | null = null;
+  let bestIdx = -1;
+  for (const t of transitions) {
+    const idx = boardIndexForJiraName(t.to?.name);
+    if (idx < 0) continue;
+    const towardTarget = forward ? idx > currentIdx && idx <= targetIdx : idx < currentIdx && idx >= targetIdx;
+    if (!towardTarget) continue;
+    if (best === null || (forward ? idx > bestIdx : idx < bestIdx)) {
+      best = t;
+      bestIdx = idx;
+    }
+  }
+  return best;
+}
 
 export async function writebackJiraStatus(todo: TodoForWriteback): Promise<void> {
   if (!todo.source_ref) throw new Error('missing source_ref');
+  const targetName = jiraStatusNameFor(todo.status);
+  if (!targetName) throw new Error(`status '${todo.status}' has no Jira target`);
   const { token, config } = loadToken('jira');
   const baseUrl = String(config.baseUrl ?? '').replace(/\/$/, '');
   const email = String(config.email ?? '');
   if (!baseUrl || !email) throw new Error('Jira baseUrl/email not configured');
   const auth = Buffer.from(`${email}:${token}`).toString('base64');
+  const headers = { Authorization: `Basic ${auth}`, Accept: 'application/json' };
+  const ref = encodeURIComponent(todo.source_ref);
+  const wanted = targetName.toLowerCase();
 
-  // 1) list available transitions
-  const listResp = await fetch(`${baseUrl}/rest/api/3/issue/${encodeURIComponent(todo.source_ref)}/transitions`, {
-    headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' },
-  });
-  if (!listResp.ok) throw new Error(`Jira list transitions ${listResp.status}`);
-  const list = (await listResp.json()) as { transitions: JiraTransition[] };
+  // Walk the AAR workflow one transition at a time toward the target. Jira only
+  // exposes transitions reachable from the issue's *current* status, so a
+  // multi-hop move (e.g. Backlog → Test must pass through "Zur Entwicklung
+  // ausgewählt" → "In Arbeit" → "Umgesetzt") cannot be done in one call. We
+  // read the current status once, then step toward the target, tracking the
+  // landing status of each applied transition so we needn't re-read each hop.
+  // Bounded by the column count so a workflow gap can never loop forever.
+  const issueResp = await fetch(`${baseUrl}/rest/api/3/issue/${ref}?fields=status`, { headers });
+  if (!issueResp.ok) throw new Error(`Jira read status ${issueResp.status}`);
+  const issue = (await issueResp.json()) as { fields?: { status?: { name?: string } } };
+  let currentName = issue.fields?.status?.name ?? '';
 
-  const wantedCategory = toJiraCategory(todo.status);
-  const match = list.transitions.find((t) => t.to?.statusCategory?.key === wantedCategory);
-  if (!match) {
-    throw new Error(`no Jira transition with target category '${wantedCategory}' available (have: ${list.transitions.map((t) => t.name).join(', ')})`);
+  for (let hop = 0; hop < BOARD_STATUSES.length; hop++) {
+    if (currentName.toLowerCase() === wanted) return; // already on target
+
+    const listResp = await fetch(`${baseUrl}/rest/api/3/issue/${ref}/transitions`, { headers });
+    if (!listResp.ok) throw new Error(`Jira list transitions ${listResp.status}`);
+    const { transitions } = (await listResp.json()) as { transitions: JiraTransition[] };
+
+    const next = chooseTransition(transitions, currentName, targetName);
+    if (!next) {
+      throw new Error(
+        `no Jira transition toward '${targetName}' from '${currentName || 'current status'}' (reachable: ${transitions.map((t) => t.to?.name ?? t.name).join(', ') || 'none'})`,
+      );
+    }
+
+    const resp = await fetch(`${baseUrl}/rest/api/3/issue/${ref}/transitions`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transition: { id: next.id } }),
+    });
+    if (!resp.ok && resp.status !== 204) {
+      const text = await resp.text().catch(() => '');
+      throw new Error(`Jira transition ${resp.status}: ${text.slice(0, 200)}`);
+    }
+    currentName = next.to?.name ?? '';
   }
 
-  // 2) trigger transition
-  const resp = await fetch(`${baseUrl}/rest/api/3/issue/${encodeURIComponent(todo.source_ref)}/transitions`, {
-    method: 'POST',
-    headers: { Authorization: `Basic ${auth}`, Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transition: { id: match.id } }),
-  });
-  if (!resp.ok && resp.status !== 204) {
-    const text = await resp.text().catch(() => '');
-    throw new Error(`Jira transition ${resp.status}: ${text.slice(0, 200)}`);
-  }
+  throw new Error(`could not reach Jira status '${targetName}' within ${BOARD_STATUSES.length} transitions`);
 }
 
 // -------- Dispatcher --------
@@ -136,12 +185,13 @@ export async function writebackStatus(todo: TodoForWriteback): Promise<{ ok: tru
     return { skipped: true };
   }
   // Skip writeback if mapping the old and new local status to the remote system's
-  // coarser status produces the same value. Example: in_progress <-> test (both Jira 'indeterminate').
+  // status produces the same value, so we don't fire a no-op transition.
+  // GitHub is binary (open/closed) so e.g. backlog <-> in_progress is a no-op there.
   if (todo.oldStatus) {
     if (todo.source === 'github' && toGithubState(todo.oldStatus) === toGithubState(todo.status)) {
       return { skipped: true };
     }
-    if (todo.source === 'jira' && toJiraCategory(todo.oldStatus) === toJiraCategory(todo.status)) {
+    if (todo.source === 'jira' && jiraStatusNameFor(todo.oldStatus) === jiraStatusNameFor(todo.status)) {
       return { skipped: true };
     }
   }

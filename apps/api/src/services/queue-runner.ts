@@ -116,7 +116,7 @@ function tick(): void {
        FROM todos
       WHERE queue_position IS NOT NULL
         AND deleted_at IS NULL
-        AND status = 'todo'
+        AND status = 'backlog'
       ORDER BY queue_position ASC, id ASC
       LIMIT 1`,
   ).get() as NextRow | undefined;

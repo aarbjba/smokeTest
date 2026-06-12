@@ -13,6 +13,8 @@ import SwarmReplayView from './views/SwarmReplayView.vue';
 import SwarmTemplatesView from './views/SwarmTemplatesView.vue';
 import SwarmTopologiesView from './views/SwarmTopologiesView.vue';
 import SwarmComposerView from './views/SwarmComposerView.vue';
+import AgentRunsView from './views/AgentRunsView.vue';
+import TriggerSubscriptionsView from './views/TriggerSubscriptionsView.vue';
 import { useSettingsStore } from './stores/settings';
 import './styles/themes.css';
 import './styles/app.css';
@@ -35,6 +37,8 @@ const router = createRouter({
     { path: '/swarm/topologies', name: 'swarm-topologies', component: SwarmTopologiesView },
     { path: '/swarm/composer', name: 'swarm-composer', component: SwarmComposerView },
     { path: '/swarm/composer/:presetId', name: 'swarm-composer-preset', component: SwarmComposerView, props: true },
+    { path: '/agent-runs', name: 'agent-runs', component: AgentRunsView },
+    { path: '/settings/triggers', name: 'trigger-subscriptions', component: TriggerSubscriptionsView },
   ],
 });
 

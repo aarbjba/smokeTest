@@ -4,6 +4,7 @@ import { encryptToken, maskToken, decryptToken } from '../crypto.js';
 import { GitHubConfigSchema, JiraConfigSchema } from '../schemas.js';
 import { syncGithub } from '../services/github.js';
 import { syncJira } from '../services/jira.js';
+import { getGithubNewItemCallback, getJiraNewItemCallback } from '../services/sync-callbacks.js';
 
 export const integrationsRouter = Router();
 
@@ -98,7 +99,7 @@ integrationsRouter.delete('/:provider', (req, res) => {
 
 integrationsRouter.post('/github/sync', async (_req, res, next) => {
   try {
-    const result = await syncGithub();
+    const result = await syncGithub({ onNewItem: getGithubNewItemCallback() });
     res.json(result);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'sync failed';
@@ -109,7 +110,7 @@ integrationsRouter.post('/github/sync', async (_req, res, next) => {
 
 integrationsRouter.post('/jira/sync', async (_req, res, next) => {
   try {
-    const result = await syncJira();
+    const result = await syncJira({ onNewItem: getJiraNewItemCallback() });
     res.json(result);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'sync failed';

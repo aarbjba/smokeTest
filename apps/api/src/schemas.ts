@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
-// `pending` marks a todo that is still being fleshed out by the analyse-agent —
-// it's intentionally hidden from the board (see BoardView) and surfaced only in
-// the Pendliste view (/pending). Writeback skips `pending` entirely because no
-// remote system has an analogue state.
-export const TodoStatus = z.enum(['todo', 'in_progress', 'test', 'done', 'pending']);
+// Board statuses mirror the AAR Jira workflow 1:1 (Backlog → Zur Entwicklung
+// ausgewählt → In Arbeit → Umgesetzt → Test → Geschlossen). `pending` marks a
+// todo still being fleshed out by the analyse-agent — it's hidden from the board
+// (see BoardView) and surfaced only in the Pendliste view (/pending). Writeback
+// skips `pending` entirely because no remote system has an analogue state.
+// The canonical set + Jira mapping lives in services/jira-status.ts.
+export const TodoStatus = z.enum(['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done', 'pending']);
 
 // Aufgabentypen — classifies the nature of the todo. Stored as plain TEXT on
 // todos.task_type; the Zod enum is the single source of truth so the column
@@ -28,7 +30,7 @@ const SandboxBackendShape = z.enum(['docker-lp03', 'aws-microvm']);
 export const CreateTodoSchema = z.object({
   title: z.string().min(1).max(500),
   description: z.string().max(20_000).optional().default(''),
-  status: TodoStatus.optional().default('todo'),
+  status: TodoStatus.optional().default('backlog'),
   priority: z.number().int().min(1).max(4).optional().default(2),
   tags: z.array(z.string().max(50)).optional().default([]),
   due_date: z.string().datetime().nullable().optional(),
@@ -137,7 +139,7 @@ export const BulkTodoSchema = z.object({
   action: z.enum(['move', 'tag', 'delete', 'restore', 'purge']),
   payload: z
     .object({
-      status: z.enum(['todo', 'in_progress', 'test', 'done', 'pending']).optional(),
+      status: TodoStatus.optional(),
       tag: z.string().min(1).max(50).optional(),
     })
     .optional()
@@ -191,7 +193,7 @@ export const CreateRepoMappingSchema = z.object({
 export const UpdateRepoMappingSchema = CreateRepoMappingSchema.partial();
 
 // Automation queue. A todo is "queued" when queue_position is non-NULL;
-// the queue runner picks the lowest position with status='todo' and spawns
+// the queue runner picks the lowest position with status='backlog' and spawns
 // a Claude session the same way the Details-page Start button does.
 export const EnqueueSchema = z.object({
   prompt: z.string().max(50_000).optional().default(''),
@@ -241,4 +243,131 @@ export const SandboxStartSchema = z.object({
   // Optional one-shot override for this run; if omitted the runner falls back
   // to the per-todo column then the global default setting.
   backend: SandboxBackendEnum.optional(),
+});
+
+// ─── Autonomous agent ────────────────────────────────────────────────────────
+
+export const TriggerType = z.enum([
+  'github-new-issue',
+  'jira-new-issue',
+  'email-imap',
+  'email-webhook',
+  'cron',
+]);
+export type TriggerType = z.infer<typeof TriggerType>;
+
+// Phase FSM for pending_events. Mirrors the CHECK in db.ts; the Zod enum is
+// kept in sync by hand. Terminal states: 'done', 'dead'. Error is recoverable
+// (the dispatcher reschedules with backoff up to 5 attempts before flipping
+// to 'dead').
+export const PendingEventPhase = z.enum([
+  'pending',
+  'classifying',
+  'classified',
+  'dispatching',
+  'running',
+  'finalizing',
+  'done',
+  'error',
+  'dead',
+]);
+export type PendingEventPhase = z.infer<typeof PendingEventPhase>;
+
+export const ClassificationCategory = z.enum([
+  'bug', 'feature_request', 'damage_report', 'incident', 'question', 'spam', 'noise', 'other',
+]);
+export const ClassificationSeverity = z.enum(['low', 'medium', 'high', 'critical']);
+export const ClassificationUrgency  = z.enum(['low', 'medium', 'high']);
+
+// Imported lazily to avoid a cycle — Swarm schemas import from this file too.
+// The literal list mirrors apps/api/src/swarm-schemas.ts:114. Kept in sync by
+// hand; the build will fail visibly if a topology disappears.
+export const SwarmTopologyHint = z.enum([
+  'concurrent', 'debate-with-judge', 'mixture-of-agents', 'majority-voting',
+  'sequential', 'hierarchical', 'planner-worker', 'round-robin', 'council-as-judge',
+  'groupchat', 'heavy-swarm', 'agent-rearrange', 'graph-workflow',
+]);
+
+export const ClassificationSchema = z.object({
+  category:      ClassificationCategory,
+  severity:      ClassificationSeverity,
+  urgency:       ClassificationUrgency,
+  topology_hint: SwarmTopologyHint.optional(),
+  summary:       z.string().max(280),
+  rationale:     z.string().max(500),
+});
+export type Classification = z.infer<typeof ClassificationSchema>;
+
+// Output actions a subscription runs after a swarm finishes. Discriminated
+// union so each action type can carry its own config.
+export const OutputActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('create_todo') }),
+  z.object({
+    type:    z.literal('notify_human'),
+    channel: z.enum(['web', 'email']).default('web'),
+  }),
+]);
+export type OutputAction = z.infer<typeof OutputActionSchema>;
+
+// Provider-config shape per trigger type. Stored encrypted-on-disk for IMAP
+// secrets; the dispatcher decrypts via crypto.ts before connecting.
+export const CronProviderConfig = z.object({
+  frequency:    z.enum(['daily', 'weekdays', 'weekly', 'monthly']),
+  time_of_day:  z.string().regex(/^\d{2}:\d{2}$/, 'HH:MM').default('08:00'),
+  prompt:       z.string().max(2000).default('Periodic check'),
+});
+
+export const ImapProviderConfig = z.object({
+  host:    z.string().min(1).max(255),
+  port:    z.number().int().min(1).max(65535).default(993),
+  secure:  z.boolean().default(true),
+  user:    z.string().min(1).max(255),
+  password_enc: z.string().optional(),  // populated server-side from plaintext
+  password_iv:  z.string().optional(),
+  password_tag: z.string().optional(),
+  mailbox: z.string().max(255).default('INBOX'),
+  poll_interval_min: z.number().int().min(1).max(1440).default(5),
+});
+
+export const WebhookProviderConfig = z.object({
+  hmac_secret_enc: z.string().optional(),
+  hmac_secret_iv:  z.string().optional(),
+  hmac_secret_tag: z.string().optional(),
+});
+
+export const GithubProviderConfig = z.object({
+  // Optional repo filter; when set, only matching `owner/name` repos enqueue.
+  repos_allowlist: z.array(z.string()).max(50).default([]),
+});
+export const JiraProviderConfig = z.object({
+  projects_allowlist: z.array(z.string()).max(50).default([]),
+});
+
+export const CreateTriggerSubscriptionSchema = z.object({
+  trigger_type:   TriggerType,
+  name:           z.string().max(200).default(''),
+  classifier_id:  z.string().max(50).default('default'),
+  output_actions: z.array(OutputActionSchema).default([]),
+  // We don't tightly type provider_config here — each trigger uses its own
+  // shape (see CronProviderConfig etc.) and the route handler validates it
+  // against the correct shape after the trigger_type is known.
+  provider_config: z.record(z.unknown()).default({}),
+  // For 'imap-email' subscriptions the route accepts a plaintext password
+  // and encrypts it via crypto.ts before persisting. Optional otherwise.
+  imap_password: z.string().max(500).optional(),
+  // For 'email-webhook' subscriptions the route accepts a plaintext HMAC
+  // secret and encrypts it before persisting.
+  webhook_hmac_secret: z.string().max(500).optional(),
+  enabled: z.boolean().default(true),
+});
+
+export const UpdateTriggerSubscriptionSchema = CreateTriggerSubscriptionSchema.partial();
+
+// Public-test endpoint payload — inserts a synthetic pending_event so the
+// pipeline can be exercised without any external system.
+export const SyntheticTriggerPayloadSchema = z.object({
+  subscription_id: z.number().int().positive().optional(),
+  trigger_type:    TriggerType.optional(),
+  source_ref:      z.string().max(500).optional(),
+  payload:         z.record(z.unknown()),
 });
