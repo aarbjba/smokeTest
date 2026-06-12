@@ -1,6 +1,6 @@
 import { db } from '../db.js';
 import { decryptToken } from '../crypto.js';
-import { jiraProjectKeyFor, resolveLocalPath } from './repo-mappings.js';
+import { jiraProjectKeyFor, resolveLocalPath, resolveJiraDefaultPath } from './repo-mappings.js';
 import { localStatusForJira } from './jira-status.js';
 
 type IntegrationRow = {
@@ -143,6 +143,8 @@ export async function syncJira(opts: { onNewItem?: OnNewItem } = {}): Promise<{ 
           }
         }
       }
+      // Last resort: the wildcard Jira default (parent dir holding all projects).
+      if (!workingDirectory) workingDirectory = resolveJiraDefaultPath();
       const params = {
         title: `[${issue.key}] ${issue.fields.summary}`,
         description: stripAdf(issue.fields.description),
