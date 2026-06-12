@@ -1,4 +1,7 @@
-export type TodoStatus = 'todo' | 'in_progress' | 'test' | 'done' | 'pending';
+// Mirrors the AAR Jira workflow 1:1. Board columns appear in this order (see
+// BOARD_STATUSES); `pending` is the off-board Pendliste state. Source of truth
+// on the backend is apps/api/src/services/jira-status.ts — keep in sync.
+export type TodoStatus = 'backlog' | 'selected' | 'in_progress' | 'implemented' | 'test' | 'done' | 'pending';
 export type TodoSource = 'local' | 'github' | 'jira';
 export type TaskType = 'feature' | 'bug' | 'chore' | 'customer' | 'research' | 'other';
 export type TaskTypeFilter = 'all' | TaskType;
@@ -14,6 +17,8 @@ export interface Todo {
   source: TodoSource;
   source_ref: string | null;
   source_url: string | null;
+  // Real remote workflow status name (e.g. Jira "Umgesetzt"). NULL for local todos.
+  source_status?: string | null;
   created_at: string;
   updated_at: string;
   last_writeback_error: string | null;
@@ -244,25 +249,31 @@ export const FREQUENCY_LABELS: Record<RecurrenceFrequency, string> = {
   monthly: 'Monatlich',
 };
 
+// Labels mirror the Jira workflow status names (German) so the board reads the
+// same as Jira. `pending` keeps its local Pendliste label.
 export const STATUS_LABELS: Record<TodoStatus, string> = {
-  todo: 'Werkbank',
-  in_progress: 'Unter Hammer',
-  test: 'Prüfstand',
-  done: 'Ablage',
+  backlog: 'Backlog',
+  selected: 'Zur Entwicklung ausgewählt',
+  in_progress: 'In Arbeit',
+  implemented: 'Umgesetzt',
+  test: 'Test',
+  done: 'Geschlossen',
   pending: 'Pendliste',
 };
 
 export const STATUS_ICONS: Record<TodoStatus, string> = {
-  todo: '🔧',
+  backlog: '📋',
+  selected: '🎯',
   in_progress: '🔨',
+  implemented: '🛠️',
   test: '🧪',
   done: '✅',
   pending: '📥',
 };
 
-// Statuses that appear as board columns. `pending` is intentionally excluded —
-// Pendliste-todos live in /pending, not the board.
-export const BOARD_STATUSES: TodoStatus[] = ['todo', 'in_progress', 'test', 'done'];
+// Statuses that appear as board columns, in workflow order. `pending` is
+// intentionally excluded — Pendliste-todos live in /pending, not the board.
+export const BOARD_STATUSES: TodoStatus[] = ['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done'];
 
 export const PRIORITY_LABELS: Record<number, string> = {
   1: 'Dringend',

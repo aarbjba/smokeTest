@@ -106,7 +106,7 @@ async function onDrop(ev: DragEvent) {
   // stops propagation; this fallback only runs for drops outside columns.
   const target = ev.target as HTMLElement | null;
   const col = target?.closest('[data-status]') as HTMLElement | null;
-  const status = (col?.dataset.status as TodoStatus | undefined) ?? 'todo';
+  const status = (col?.dataset.status as TodoStatus | undefined) ?? 'backlog';
   await createTodoFromFiles(files, status);
 }
 

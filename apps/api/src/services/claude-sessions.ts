@@ -628,12 +628,12 @@ export function renderPreprompt(
     .replace(/\{\{user_prompt\}\}/g, userPrompt);
 }
 
-/** Move todo to 'in_progress' if it's currently 'todo'. Leaves test/done/in_progress untouched. */
+/** Move todo to 'in_progress' if it's currently 'backlog'. Leaves other statuses untouched. */
 function autoMoveToInProgress(todoId: number): void {
   try {
     db.prepare(
       `UPDATE todos SET status = 'in_progress', updated_at = datetime('now')
-       WHERE id = ? AND status = 'todo' AND deleted_at IS NULL`,
+       WHERE id = ? AND status = 'backlog' AND deleted_at IS NULL`,
     ).run(todoId);
   } catch {
     /* ignore — not worth failing the start over */
@@ -669,7 +669,7 @@ class SessionStore extends EventEmitter {
     persistSessionId(todoId, null);
 
     // Analyse mode is a read-only pass; don't flip the board status. Work mode
-    // auto-moves 'todo' → 'in_progress' so the board reflects that work started.
+    // auto-moves 'backlog' → 'in_progress' so the board reflects that work started.
     if (mode === 'work') {
       autoMoveToInProgress(todoId);
     }

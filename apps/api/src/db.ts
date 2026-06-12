@@ -16,7 +16,7 @@ export function initDb() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
       description TEXT DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'todo' CHECK(status IN ('todo','in_progress','test','done','pending')),
+      status TEXT NOT NULL DEFAULT 'backlog' CHECK(status IN ('backlog','selected','in_progress','implemented','test','done','pending')),
       priority INTEGER NOT NULL DEFAULT 2 CHECK(priority BETWEEN 1 AND 4),
       tags TEXT NOT NULL DEFAULT '[]',
       due_date TEXT,
@@ -269,6 +269,9 @@ export function initDb() {
   addColumnIfMissing('todos', 'last_writeback_at', 'TEXT');
   addColumnIfMissing('todos', 'position', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing('todos', 'working_directory', 'TEXT');
+  // Real remote workflow status name (e.g. Jira "Umgesetzt"). Mirrors the source
+  // system 1:1 for display; the coarse `status` column is derived from it.
+  addColumnIfMissing('todos', 'source_status', 'TEXT');
   addColumnIfMissing('todos', 'claude_session_id', 'TEXT');
   // Soft-delete timestamp: NULL = active, ISO string = in Papierkorb.
   addColumnIfMissing('todos', 'deleted_at', 'TEXT');
@@ -382,7 +385,8 @@ export function initDb() {
   db.exec(`
     UPDATE todos SET position = id WHERE position = 0;
   `);
-  // Expand status CHECK to include 'test' if the existing schema predates it.
+  // Rebuild status CHECK + remap legacy values if the schema predates the
+  // Jira-mirroring status set (backlog/selected/in_progress/implemented/test/done/pending).
   migrateTodosStatusCheck();
   // Heal any DB where the earlier version of the above migration silently
   // rewrote child-table FKs to point at `todos_old`. No-op on clean DBs.
@@ -416,10 +420,15 @@ function addColumnIfMissing(table: string, column: string, typeDecl: string) {
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${typeDecl}`);
 }
 
+// Canonical board status set, kept in sync with schemas.ts / services/jira-status.ts.
+const STATUS_CHECK_VALUES = "'backlog','selected','in_progress','implemented','test','done','pending'";
+
 /**
  * Rebuild the `todos` table if its CHECK constraint on `status` is missing any
- * of the currently supported statuses (`test`, `pending`). SQLite cannot ALTER
- * a CHECK constraint in place, so we clone, copy, drop, rename.
+ * of the currently supported statuses. SQLite cannot ALTER a CHECK constraint in
+ * place, so we clone, copy, drop, rename. The copy step also REMAPS legacy values
+ * to the new Jira-mirroring set (the old single inbox status `todo` becomes
+ * `backlog`) so existing rows satisfy the new CHECK.
  *
  * Crucially, we set `PRAGMA legacy_alter_table = 1` around the RENAME. Without
  * it, SQLite's "modern" ALTER TABLE behavior automatically rewrites foreign
@@ -433,48 +442,61 @@ function addColumnIfMissing(table: string, column: string, typeDecl: string) {
 function migrateTodosStatusCheck() {
   const row = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'todos'`).get() as { sql: string } | undefined;
   if (!row) return;
-  // Short-circuit when every supported status is already listed. Add new
-  // statuses here when the enum grows.
-  if (row.sql.includes("'test'") && row.sql.includes("'pending'")) return;
+  // Short-circuit when the new status set is already in place. The two values
+  // unique to the Jira-mirroring set are enough to detect a migrated schema.
+  if (row.sql.includes("'backlog'") && row.sql.includes("'implemented'")) return;
 
-  // Derive the NEW DDL from the EXISTING one: only the CHECK on `status` is
-  // rewritten. This preserves every column (including the ones added via
-  // addColumnIfMissing — working_directory, sandbox_*, etc.) so the subsequent
-  // INSERT...SELECT has matching source/target shapes. Hard-coding a base
-  // schema here would drop all post-release columns on any DB that wasn't
+  // Derive the NEW DDL from the EXISTING one: only the CHECK on `status` and the
+  // column DEFAULT are rewritten. This preserves every column (including the ones
+  // added via addColumnIfMissing — working_directory, sandbox_*, etc.) so the
+  // subsequent INSERT...SELECT has matching source/target shapes. Hard-coding a
+  // base schema here would drop all post-release columns on any DB that wasn't
   // freshly created.
   const currentDdl = row.sql;
-  const newDdl = currentDdl.replace(
+  let newDdl = currentDdl.replace(
     /CHECK\s*\(\s*status\s+IN\s*\([^)]*\)\s*\)/i,
-    `CHECK(status IN ('todo','in_progress','test','done','pending'))`,
+    `CHECK(status IN (${STATUS_CHECK_VALUES}))`,
   );
   if (newDdl === currentDdl) {
     throw new Error('[migration] could not rewrite status CHECK — unexpected todos DDL shape');
   }
+  // Move the column default off the now-invalid legacy value 'todo'.
+  newDdl = newDdl.replace(/DEFAULT\s+'todo'/i, "DEFAULT 'backlog'");
   // Swap the target table name so the temporary table we create is called
-  // `todos_new`; we'll rename it into place after copying the data.
-  const newDdlForTemp = newDdl.replace(/^CREATE\s+TABLE\s+todos\b/i, 'CREATE TABLE todos_new');
+  // `todos_new`; we'll rename it into place after copying the data. SQLite stores
+  // the name quoted (`CREATE TABLE "todos"`) after a prior RENAME, so match an
+  // optional quote/bracket and an optional IF NOT EXISTS.
+  const newDdlForTemp = newDdl.replace(
+    /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`[]?todos["'`\]]?/i,
+    'CREATE TABLE todos_new',
+  );
   if (newDdlForTemp === newDdl) {
     throw new Error('[migration] could not target temp table name — unexpected todos DDL shape');
   }
 
   // Column list for the copy step: must match source; SQLite doesn't care
-  // about column order as long as names are given explicitly.
+  // about column order as long as names are given explicitly. The `status`
+  // column is remapped in the SELECT so legacy 'todo' rows land in 'backlog'
+  // (and any other legacy value is passed through untouched).
   const cols = db.prepare(`PRAGMA table_info(todos)`).all() as { name: string }[];
-  const colList = cols.map((c) => c.name).join(', ');
+  const colNames = cols.map((c) => c.name);
+  const colList = colNames.join(', ');
+  const selectList = colNames
+    .map((c) => (c === 'status' ? `CASE status WHEN 'todo' THEN 'backlog' ELSE status END` : c))
+    .join(', ');
 
   db.pragma('foreign_keys = OFF');
   db.pragma('legacy_alter_table = 1');
   db.exec('BEGIN');
   try {
     db.exec(newDdlForTemp);
-    db.exec(`INSERT INTO todos_new (${colList}) SELECT ${colList} FROM todos`);
+    db.exec(`INSERT INTO todos_new (${colList}) SELECT ${selectList} FROM todos`);
     db.exec(`DROP TABLE todos`);
     db.exec(`ALTER TABLE todos_new RENAME TO todos`);
     db.exec(`CREATE INDEX IF NOT EXISTS idx_todos_status ON todos(status)`);
     db.exec(`CREATE INDEX IF NOT EXISTS idx_todos_source ON todos(source)`);
     db.exec('COMMIT');
-    console.log('[migration] todos table rebuilt with expanded status CHECK (test + pending included)');
+    console.log('[migration] todos table rebuilt with Jira-mirroring status set (legacy todo → backlog)');
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;

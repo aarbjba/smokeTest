@@ -37,7 +37,7 @@ export const createTodoAction: OutputActionHandler = {
 
     const info = db.prepare(
       `INSERT INTO todos (title, description, status, priority, tags, source, agent_run_id, task_type)
-       VALUES (?, ?, 'todo', ?, ?, 'local', ?, 'other')`,
+       VALUES (?, ?, 'backlog', ?, ?, 'local', ?, 'other')`,
     ).run(
       title.slice(0, 500),
       lines.join('\n').slice(0, 20_000),

@@ -74,8 +74,8 @@ export async function syncGithub(opts: { onNewItem?: OnNewItem } = {}): Promise<
 
   const insertNew = db.prepare(`
     INSERT INTO todos (title, description, status, priority, tags, source, source_ref, source_url, position, working_directory)
-    VALUES (@title, @description, 'todo', @priority, @tags, 'github', @source_ref, @source_url,
-            (SELECT COALESCE(MAX(position), -1) + 1 FROM todos WHERE status = 'todo'),
+    VALUES (@title, @description, 'backlog', @priority, @tags, 'github', @source_ref, @source_url,
+            (SELECT COALESCE(MAX(position), -1) + 1 FROM todos WHERE status = 'backlog'),
             @working_directory)
   `);
   // On re-sync we preserve any user-set working_directory but fill it in if

@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
-// `pending` marks a todo that is still being fleshed out by the analyse-agent —
-// it's intentionally hidden from the board (see BoardView) and surfaced only in
-// the Pendliste view (/pending). Writeback skips `pending` entirely because no
-// remote system has an analogue state.
-export const TodoStatus = z.enum(['todo', 'in_progress', 'test', 'done', 'pending']);
+// Board statuses mirror the AAR Jira workflow 1:1 (Backlog → Zur Entwicklung
+// ausgewählt → In Arbeit → Umgesetzt → Test → Geschlossen). `pending` marks a
+// todo still being fleshed out by the analyse-agent — it's hidden from the board
+// (see BoardView) and surfaced only in the Pendliste view (/pending). Writeback
+// skips `pending` entirely because no remote system has an analogue state.
+// The canonical set + Jira mapping lives in services/jira-status.ts.
+export const TodoStatus = z.enum(['backlog', 'selected', 'in_progress', 'implemented', 'test', 'done', 'pending']);
 
 // Aufgabentypen — classifies the nature of the todo. Stored as plain TEXT on
 // todos.task_type; the Zod enum is the single source of truth so the column
@@ -28,7 +30,7 @@ const SandboxBackendShape = z.enum(['docker-lp03', 'aws-microvm']);
 export const CreateTodoSchema = z.object({
   title: z.string().min(1).max(500),
   description: z.string().max(20_000).optional().default(''),
-  status: TodoStatus.optional().default('todo'),
+  status: TodoStatus.optional().default('backlog'),
   priority: z.number().int().min(1).max(4).optional().default(2),
   tags: z.array(z.string().max(50)).optional().default([]),
   due_date: z.string().datetime().nullable().optional(),
@@ -137,7 +139,7 @@ export const BulkTodoSchema = z.object({
   action: z.enum(['move', 'tag', 'delete', 'restore', 'purge']),
   payload: z
     .object({
-      status: z.enum(['todo', 'in_progress', 'test', 'done', 'pending']).optional(),
+      status: TodoStatus.optional(),
       tag: z.string().min(1).max(50).optional(),
     })
     .optional()
@@ -191,7 +193,7 @@ export const CreateRepoMappingSchema = z.object({
 export const UpdateRepoMappingSchema = CreateRepoMappingSchema.partial();
 
 // Automation queue. A todo is "queued" when queue_position is non-NULL;
-// the queue runner picks the lowest position with status='todo' and spawns
+// the queue runner picks the lowest position with status='backlog' and spawns
 // a Claude session the same way the Details-page Start button does.
 export const EnqueueSchema = z.object({
   prompt: z.string().max(50_000).optional().default(''),

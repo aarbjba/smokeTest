@@ -30,7 +30,7 @@ export function fireDueRecurrences(now: Date = new Date()): number {
 
   const insertTodo = db.prepare(
     `INSERT INTO todos (title, description, status, priority, tags, due_date, source)
-     VALUES (@title, @description, 'todo', @priority, @tags, @due_date, 'local')`,
+     VALUES (@title, @description, 'backlog', @priority, @tags, @due_date, 'local')`,
   );
   const updateRecurrence = db.prepare(
     `UPDATE recurrences SET next_fire_at = ?, updated_at = datetime('now') WHERE id = ?`,

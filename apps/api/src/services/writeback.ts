@@ -1,5 +1,6 @@
 import { db } from '../db.js';
 import { decryptToken } from '../crypto.js';
+import { type LocalStatus, jiraStatusNameFor } from './jira-status.js';
 
 type IntegrationRow = {
   token_enc: string | null;
@@ -8,7 +9,7 @@ type IntegrationRow = {
   config: string;
 };
 
-export type LocalStatus = 'todo' | 'in_progress' | 'test' | 'done' | 'pending';
+export type { LocalStatus };
 
 export type TodoForWriteback = {
   id: number;
@@ -17,17 +18,6 @@ export type TodoForWriteback = {
   status: LocalStatus;
   oldStatus?: LocalStatus;
 };
-
-/**
- * Map our local 4-value status to Jira's 3 status categories.
- * 'test' is a local-only concept that lives in Jira's 'indeterminate' bucket
- * alongside 'in_progress'.
- */
-function toJiraCategory(s: LocalStatus): 'new' | 'indeterminate' | 'done' {
-  if (s === 'done') return 'done';
-  if (s === 'in_progress' || s === 'test') return 'indeterminate';
-  return 'new';
-}
 
 /**
  * Map local status to GitHub's binary issue state.
@@ -89,11 +79,13 @@ export async function writebackGithubStatus(todo: TodoForWriteback): Promise<voi
 type JiraTransition = {
   id: string;
   name: string;
-  to?: { statusCategory?: { key: string } };
+  to?: { id?: string; name?: string; statusCategory?: { key: string } };
 };
 
 export async function writebackJiraStatus(todo: TodoForWriteback): Promise<void> {
   if (!todo.source_ref) throw new Error('missing source_ref');
+  const targetName = jiraStatusNameFor(todo.status);
+  if (!targetName) throw new Error(`status '${todo.status}' has no Jira target`);
   const { token, config } = loadToken('jira');
   const baseUrl = String(config.baseUrl ?? '').replace(/\/$/, '');
   const email = String(config.email ?? '');
@@ -107,10 +99,15 @@ export async function writebackJiraStatus(todo: TodoForWriteback): Promise<void>
   if (!listResp.ok) throw new Error(`Jira list transitions ${listResp.status}`);
   const list = (await listResp.json()) as { transitions: JiraTransition[] };
 
-  const wantedCategory = toJiraCategory(todo.status);
-  const match = list.transitions.find((t) => t.to?.statusCategory?.key === wantedCategory);
+  // Mirror the exact Jira status: pick the transition whose TARGET status name
+  // matches. This lands the issue in the same workflow state the board shows
+  // (e.g. board "Umgesetzt" → Jira "Umgesetzt"), instead of any state in the
+  // right coarse category. If the target isn't directly reachable from the
+  // current Jira status, the move can't be mirrored in one hop — surface that.
+  const wanted = targetName.toLowerCase();
+  const match = list.transitions.find((t) => t.to?.name?.toLowerCase() === wanted);
   if (!match) {
-    throw new Error(`no Jira transition with target category '${wantedCategory}' available (have: ${list.transitions.map((t) => t.name).join(', ')})`);
+    throw new Error(`no Jira transition into '${targetName}' available from current status (reachable: ${list.transitions.map((t) => t.to?.name ?? t.name).join(', ') || 'none'})`);
   }
 
   // 2) trigger transition
@@ -136,12 +133,13 @@ export async function writebackStatus(todo: TodoForWriteback): Promise<{ ok: tru
     return { skipped: true };
   }
   // Skip writeback if mapping the old and new local status to the remote system's
-  // coarser status produces the same value. Example: in_progress <-> test (both Jira 'indeterminate').
+  // status produces the same value, so we don't fire a no-op transition.
+  // GitHub is binary (open/closed) so e.g. backlog <-> in_progress is a no-op there.
   if (todo.oldStatus) {
     if (todo.source === 'github' && toGithubState(todo.oldStatus) === toGithubState(todo.status)) {
       return { skipped: true };
     }
-    if (todo.source === 'jira' && toJiraCategory(todo.oldStatus) === toJiraCategory(todo.status)) {
+    if (todo.source === 'jira' && jiraStatusNameFor(todo.oldStatus) === jiraStatusNameFor(todo.status)) {
       return { skipped: true };
     }
   }

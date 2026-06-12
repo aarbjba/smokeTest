@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { CreateTodoSchema, UpdateTodoSchema, BulkTodoSchema, McpServersSchema } from '../schemas.js';
 import { writebackStatus } from '../services/writeback.js';
+import { ALL_STATUSES, type LocalStatus } from '../services/jira-status.js';
 
 export const todosRouter = Router();
 
@@ -9,13 +10,14 @@ type TodoRow = {
   id: number;
   title: string;
   description: string;
-  status: 'todo' | 'in_progress' | 'test' | 'done' | 'pending';
+  status: LocalStatus;
   priority: number;
   tags: string;
   due_date: string | null;
   source: 'local' | 'github' | 'jira';
   source_ref: string | null;
   source_url: string | null;
+  source_status: string | null;
   created_at: string;
   updated_at: string;
   last_writeback_error: string | null;
@@ -122,13 +124,13 @@ todosRouter.delete('/trash', (_req, res) => {
 
 /**
  * Bulk reorder todos within a single column.
- * Body: { status: 'todo'|'in_progress'|'done', orderedIds: number[] }
+ * Body: { status: LocalStatus, orderedIds: number[] }
  * Positions are assigned 0..N in the given order.
  */
 todosRouter.post('/reorder', (req, res) => {
-  const status = req.body?.status as 'todo' | 'in_progress' | 'test' | 'done' | 'pending' | undefined;
+  const status = req.body?.status as LocalStatus | undefined;
   const ids = Array.isArray(req.body?.orderedIds) ? (req.body.orderedIds as unknown[]).map(Number).filter(Number.isFinite) : [];
-  if (!status || !['todo', 'in_progress', 'test', 'done', 'pending'].includes(status) || ids.length === 0) {
+  if (!status || !ALL_STATUSES.includes(status) || ids.length === 0) {
     return res.status(400).json({ error: 'status and orderedIds required' });
   }
   const update = db.prepare(`UPDATE todos SET position = ? WHERE id = ? AND status = ?`);
@@ -255,7 +257,7 @@ todosRouter.post('/', (req, res) => {
     const info = insertTodo.run({
       title: data.title,
       description: data.description ?? '',
-      status: data.status ?? 'todo',
+      status: data.status ?? 'backlog',
       priority: data.priority ?? 2,
       tags: JSON.stringify(data.tags ?? []),
       due_date: data.due_date ?? null,
@@ -313,7 +315,7 @@ todosRouter.patch('/:id', async (req, res) => {
   const merged = {
     title: patch.title ?? existing.title,
     description: patch.description ?? existing.description,
-    status: (patch.status ?? existing.status) as 'todo' | 'in_progress' | 'test' | 'done' | 'pending',
+    status: (patch.status ?? existing.status) as LocalStatus,
     priority: patch.priority ?? existing.priority,
     tags: patch.tags !== undefined ? JSON.stringify(patch.tags) : existing.tags,
     due_date: patch.due_date !== undefined ? patch.due_date : existing.due_date,

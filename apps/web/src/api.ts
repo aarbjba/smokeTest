@@ -488,7 +488,7 @@ export const api = {
 export interface StandupItem {
   id: number;
   title: string;
-  status: 'todo' | 'in_progress' | 'test' | 'done' | 'pending';
+  status: TodoStatus;
   tags: string[];
 }
 

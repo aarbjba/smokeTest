@@ -28,7 +28,7 @@ const queueBusy = ref(false);
 // dragged to Unter Hammer without an agent).
 const isAgentWorking = computed(() => agentSessions.isRunning(props.todo.id));
 
-// Queue status for this card. Only meaningful for status='todo' cards — that's
+// Queue status for this card. Only meaningful for status='backlog' cards — that's
 // the only column where the enqueue button is shown.
 const queuedItem = computed(() => queueStore.byTodoId(props.todo.id));
 const isQueued = computed(() => !!queuedItem.value);
@@ -64,7 +64,7 @@ async function toggleDone(ev: MouseEvent) {
   if (toggling.value) return;
   toggling.value = true;
   try {
-    const next = props.todo.status === 'done' ? 'todo' : 'done';
+    const next = props.todo.status === 'done' ? 'backlog' : 'done';
     await todos.move(props.todo.id, next);
   } finally {
     toggling.value = false;
@@ -466,7 +466,7 @@ const showSandboxChip = computed(
       <span v-for="t in todo.tags.slice(0, 4)" :key="t" class="tag">#{{ t }}</span>
       <span v-if="todo.tags.length > 4" class="tag">+{{ todo.tags.length - 4 }}</span>
       <button
-        v-if="todo.status === 'todo'"
+        v-if="todo.status === 'backlog'"
         class="queue-btn"
         :class="{ queued: isQueued }"
         :disabled="queueBusy"
