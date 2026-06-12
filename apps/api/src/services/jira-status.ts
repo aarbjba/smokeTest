@@ -59,6 +59,19 @@ export function jiraStatusNameFor(status: LocalStatus): string | null {
 }
 
 /**
+ * Board-order index (0-based, left-to-right) for a Jira status NAME, or -1 if
+ * the name isn't one of the AAR workflow statuses. Lets writeback reason about
+ * how far apart two Jira statuses are without knowing the name↔order mapping,
+ * which lives only here.
+ */
+export function boardIndexForJiraName(name: string | undefined): number {
+  if (!name) return -1;
+  const local = LOCAL_BY_JIRA_NAME.get(name.trim().toLowerCase());
+  if (!local) return -1;
+  return BOARD_STATUSES.indexOf(local);
+}
+
+/**
  * Map an incoming Jira issue to a local board status. Prefers an exact status
  * NAME match (faithful mirror of the AAR workflow); falls back to the coarse
  * statusCategory for any unrecognised status from other workflows so the issue
