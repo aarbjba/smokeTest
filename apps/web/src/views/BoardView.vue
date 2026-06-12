@@ -2,9 +2,11 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useTodosStore } from '../stores/todos';
-import { BOARD_STATUSES, type TodoStatus } from '../types';
+import { type TodoStatus } from '../types';
+import { useBoardColumns } from '../composables/useBoardColumns';
 import { api } from '../api';
 import Column from '../components/Column.vue';
+import ColumnMenu from '../components/ColumnMenu.vue';
 import NewTodoForm from '../components/NewTodoForm.vue';
 import FilterBar from '../components/FilterBar.vue';
 import SavedViewsBar from '../components/SavedViewsBar.vue';
@@ -14,7 +16,8 @@ import BulkActionsBar from '../components/BulkActionsBar.vue';
 const todos = useTodosStore();
 const router = useRouter();
 // `pending` is handled by the Pendliste view (/pending), not the board.
-const statuses: TodoStatus[] = BOARD_STATUSES;
+// `visibleStatuses` reflects the user's column show/hide choices (ColumnMenu).
+const { visibleStatuses } = useBoardColumns();
 const search = ref(todos.search ?? '');
 const newTodoForm = ref<InstanceType<typeof NewTodoForm> | null>(null);
 
@@ -168,6 +171,7 @@ function flash(msg: string, isError = false) {
       />
       <FilterBar />
       <div class="spacer" style="flex: 1;" />
+      <ColumnMenu />
       <StandupButton />
       <button
         class="primary"
@@ -188,9 +192,13 @@ function flash(msg: string, isError = false) {
     <div v-if="dropFlash" class="flash" :class="{ error: dropFlash.startsWith('⚠️') }">{{ dropFlash }}</div>
     <div v-if="todos.error" class="error-banner">{{ todos.error }}</div>
 
-    <div class="board" :class="{ 'file-drag-over': fileDragOver }">
+    <div
+      class="board"
+      :class="{ 'file-drag-over': fileDragOver }"
+      :style="{ '--board-cols': visibleStatuses.length }"
+    >
       <Column
-        v-for="s in statuses"
+        v-for="s in visibleStatuses"
         :key="s"
         :status="s"
         :todos="todos.byStatus(s)"
