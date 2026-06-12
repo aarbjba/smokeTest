@@ -208,7 +208,12 @@ function persistSessionId(todoId: number, sessionId: string | null): void {
 // ─── Preprompt rendering ────────────────────────────────────────────────────
 // Default template. User-editable via settings key 'agent.preprompt'.
 // Placeholders: {{todo_id}}, {{todo_title}}, {{todo_description}}, {{todo_status}},
-//               {{subtasks}}, {{snippets}}, {{analyses}}, {{user_prompt}}
+//               {{subtasks}}, {{snippets}}, {{analyses}}, {{jira_workflow}}, {{user_prompt}}
+//
+// {{jira_workflow}} expands to a mandatory Jira branch/workflow block when the
+// todo came from Jira (else empty). It pins the branch name and requires the
+// agent to branch fresh off origin/develop. For custom templates that omit the
+// placeholder, renderPreprompt appends the block so the rule always applies.
 //
 // {{analyses}} expands to the full "## Bisherige Analysen" block (incl. heading)
 // when the caller opted to include them, or to an empty string otherwise.
@@ -226,7 +231,7 @@ Beschreibung:
 
 ## Bestehende Subtasks
 {{subtasks}}
-{{snippets}}{{analyses}}
+{{snippets}}{{analyses}}{{jira_workflow}}
 ## Arbeitsweise
 1. Rufe **zuerst** mcp__werkbank__get_todo mit der oben genannten Todo-ID auf, um den aktuellen Stand der Aufgabe inklusive aller Subtasks live aus der Werkbank zu laden. Der Subtask-Block oben ist nur ein Snapshot vom Session-Start — er kann zwischenzeitlich ergänzt, umbenannt oder abgehakt worden sein. Arbeite grundsätzlich mit dem frisch geladenen Stand.
 2. Prüfe die geladenen Subtasks. Decken sie die Aufgabe vollständig ab? Sind sie ausreichend, arbeite sie direkt ab. Fehlen Schritte oder existieren noch keine, ergänze sie via mcp__werkbank__add_subtask, bevor du mit der Umsetzung beginnst.
@@ -518,6 +523,74 @@ interface TodoLite {
   status: string;
   sandbox_repo: string | null;
   working_directory: string | null;
+  source: 'local' | 'github' | 'jira';
+  source_ref: string | null;
+  task_type: string | null;
+  tags: string | null;
+}
+
+// ─── Jira branch naming (server port of GitBranchButton.vue's jira path) ─────
+// Kept in sync with apps/web/src/components/GitBranchButton.vue so the preprompt
+// pins the same branch the detail view shows.
+function slugifyForBranch(input: string, maxLen = 50): string {
+  const trimmed = (input ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+  if (trimmed.length <= maxLen) return trimmed;
+  const window = trimmed.slice(0, maxLen);
+  const lastDash = window.lastIndexOf('-');
+  return lastDash >= Math.floor(maxLen / 2) ? window.slice(0, lastDash) : window;
+}
+
+function jiraBranchPrefix(taskType: string | null, tags: string[]): string {
+  const t = tags.map((x) => x.toLowerCase());
+  if (taskType === 'bug') return 'bugfix/';
+  if (taskType === 'feature') return 'feature/';
+  if (taskType === 'chore') return 'chore/';
+  if (t.some((x) => x.includes('hotfix'))) return 'hotfix/';
+  if (t.includes('bug')) return 'bugfix/';
+  if (t.includes('epic')) return 'epic/';
+  if (t.some((x) => x === 'story' || x === 'task' || x === 'new feature' || x === 'improvement')) return 'feature/';
+  if (t.some((x) => x === 'subtask' || x === 'sub-task' || x === 'chore')) return 'chore/';
+  return 'feature/';
+}
+
+function computeJiraBranchName(key: string, title: string, taskType: string | null, tags: string[]): string {
+  const prefix = jiraBranchPrefix(taskType, tags);
+  const upperKey = key.toUpperCase();
+  const summary = title.replace(new RegExp(`^\\s*\\[${upperKey}\\]\\s*`, 'i'), '');
+  const slug = slugifyForBranch(summary, 50);
+  return slug ? `${prefix}${upperKey}-${slug}` : `${prefix}${upperKey}`;
+}
+
+/**
+ * Mandatory Jira branch + workflow block injected into the work-mode preprompt.
+ * Empty for non-Jira todos. Pins the exact branch name and requires the agent to
+ * branch fresh off origin/develop so work always starts from the latest develop.
+ */
+function jiraWorkflowBlock(todo: TodoLite): string {
+  if (todo.source !== 'jira' || !todo.source_ref) return '';
+  let tags: string[] = [];
+  try {
+    const parsed = JSON.parse(todo.tags || '[]');
+    if (Array.isArray(parsed)) tags = parsed.filter((x): x is string => typeof x === 'string');
+  } catch {
+    /* ignore malformed tags */
+  }
+  const key = todo.source_ref.toUpperCase();
+  const branch = computeJiraBranchName(key, todo.title, todo.task_type, tags);
+  return `
+## Jira-Workflow (Ticket ${key}) — verbindlich
+Dieses Ticket stammt aus Jira. **Bevor du Code änderst:**
+1. Das Arbeitsverzeichnis ist der übergeordnete Ordner mit allen Projekten. Finde anhand von Titel, Beschreibung und Tags das passende Projekt-Repository darunter und wechsle hinein.
+2. Lege **IMMER** einen frischen Branch von \`origin/develop\` an, damit du auf dem neuesten Stand aufsetzt:
+\`\`\`
+git fetch origin
+git checkout -b ${branch} origin/develop
+\`\`\`
+   Branch-Name (verbindlich, nicht abweichen): \`${branch}\`
+3. Arbeite ausschließlich auf diesem Branch. Pushe nicht und erstelle keinen PR, außer der User fordert es ausdrücklich.
+
+Jira-Status-Workflow: Backlog → Zur Entwicklung ausgewählt → In Arbeit → Umgesetzt → Test → Geschlossen (aktuell: ${todo.status}).
+`;
 }
 
 interface SubtaskLite {
@@ -556,7 +629,7 @@ export function renderPreprompt(
   }
 
   const todo = db.prepare(
-    `SELECT id, title, description, status, sandbox_repo, working_directory FROM todos WHERE id = ?`,
+    `SELECT id, title, description, status, sandbox_repo, working_directory, source, source_ref, task_type, tags FROM todos WHERE id = ?`,
   ).get(todoId) as TodoLite | undefined;
   if (!todo) return userPrompt; // fallback if todo gone — don't wrap.
 
@@ -614,8 +687,11 @@ export function renderPreprompt(
 
   const sandboxRepoStr = todo.sandbox_repo?.trim() ? todo.sandbox_repo : '(nicht gesetzt)';
   const workingDirStr = todo.working_directory?.trim() ? todo.working_directory : '(nicht gesetzt)';
+  // Jira branch/workflow rule — only meaningful in work mode (analyse is read-only
+  // and must not create branches). Empty for non-Jira todos.
+  const jiraBlock = mode === 'work' ? jiraWorkflowBlock(todo) : '';
 
-  return template
+  const rendered = template
     .replace(/\{\{todo_id\}\}/g, String(todo.id))
     .replace(/\{\{todo_title\}\}/g, todo.title)
     .replace(/\{\{todo_description\}\}/g, todo.description || '(leer)')
@@ -623,9 +699,18 @@ export function renderPreprompt(
     .replace(/\{\{subtasks\}\}/g, subtasksStr)
     .replace(/\{\{snippets\}\}/g, snippetsBlock)
     .replace(/\{\{analyses\}\}/g, analysesBlock)
+    .replace(/\{\{jira_workflow\}\}/g, jiraBlock)
     .replace(/\{\{sandbox_repo\}\}/g, sandboxRepoStr)
     .replace(/\{\{working_directory\}\}/g, workingDirStr)
     .replace(/\{\{user_prompt\}\}/g, userPrompt);
+
+  // Custom templates (per-todo or global setting) may omit {{jira_workflow}}.
+  // The Jira branch rule is mandatory, so append it when the placeholder was
+  // absent and we actually have a block to add.
+  if (jiraBlock && !template.includes('{{jira_workflow}}')) {
+    return `${rendered}\n${jiraBlock}`;
+  }
+  return rendered;
 }
 
 /** Move todo to 'in_progress' if it's currently 'backlog'. Leaves other statuses untouched. */
